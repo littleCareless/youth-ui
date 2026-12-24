@@ -78,16 +78,16 @@ import java.util.Map;
 import java.util.Set;
 
 import cn.youth996.ui.R;
-import cn.youth996.ui.carcontrol.VehicleBridge;
-import cn.youth996.ui.carcontrol.CarCard;
-import cn.youth996.ui.carcontrol.CarCardController;
-import cn.youth996.ui.carcontrol.CarCardGridAdapter;
-import cn.youth996.ui.carcontrol.CarCardState;
-import cn.youth996.ui.carcontrol.CarCardStore;
-import cn.youth996.ui.carcontrol.CarControlHelper;
-import cn.youth996.ui.carcontrol.CarFeatureBridge;
-import cn.youth996.ui.carcontrol.CarSdkHelper;
-import cn.youth996.ui.carcontrol.DrivingRecorderState;
+import cn.youth996.ui.vehicle.api.SignalId;
+import cn.youth996.ui.vehicle.api.VehicleProfile;
+import cn.youth996.ui.vehicle.api.VehicleStates;
+import cn.youth996.ui.vehicle.control.VehicleController;
+import cn.youth996.ui.cards.CarCard;
+import cn.youth996.ui.cards.CarCardController;
+import cn.youth996.ui.cards.CarCardGridAdapter;
+import cn.youth996.ui.cards.CarCardState;
+import cn.youth996.ui.cards.CarCardStore;
+import cn.youth996.ui.vehicle.control.DrivingRecorderState;
 import cn.youth996.ui.manager.CardManager;
 import cn.youth996.ui.manager.MusicPlayerManager;
 import cn.youth996.ui.manager.NotificationMonitor;
@@ -186,17 +186,6 @@ public class MainActivity extends AppCompatActivity {
     private String carModelId = CarModelFiles.DEFAULT.id;
 
     /** 车模联动需要读取的车辆特性（车窗/车门/后备箱/天窗/灯光） */
-    private static final String[] CAR_MODEL_FEATURES = {
-            "BODYWORK_LEFT_FRONT_WINDOW", "BODYWORK_RIGHT_FRONT_WINDOW",
-            "BODYWORK_LEFT_REAR_WINDOW", "BODYWORK_RIGHT_REAR_WINDOW",
-            "BODYWORK_LEFT_HAND_FRONT_DOOR", "BODYWORK_RIGHT_HAND_FRONT_DOOR",
-            "BODYWORK_LEFT_HAND_REAR_DOOR", "BODYWORK_RIGHT_HAND_REAR_DOOR",
-            "BODYWORK_LUGGAGE_DOOR", "BODYWORK_MOON_ROOF",
-            "BODYWORK_SUNSHADE_PANEL_PERCENT",
-            "LIGHT_TURN_SIGNAL_LIGHT_SWITCH_STATE",
-            "LIGHT_LOW_BEAM_LIGHT", "LIGHT_HIGH_BEAM_LIGHT",
-            "LIGHT_DAY_RUNNING_LIGHT_AUTO_STATE"
-    };
     private static final long CAR_MODEL_POLL_INTERVAL_MS = 1200L;
     private final Runnable carModelPollTask = new Runnable() {
         @Override
@@ -214,11 +203,11 @@ public class MainActivity extends AppCompatActivity {
                 carModelReady = false;
                 carModelView.loadUrl(CarModelFiles.page(carModelId));
             }
-            if (VehicleBridge.get().isConnected()) {
+            if (VehicleController.get(MainActivity.this).isConnected()) {
                 pollCarModelState();
             }
             if (handler != null) {
-                handler.postDelayed(this, VehicleBridge.get().isConnected()
+                handler.postDelayed(this, VehicleController.get(MainActivity.this).isConnected()
                         ? CAR_MODEL_POLL_INTERVAL_MS : 15000L);
             }
         }
@@ -286,13 +275,15 @@ public class MainActivity extends AppCompatActivity {
     // ==================== 空调状态 ====================
     private boolean isAcOn = false;
     private int currentTemp = 26;
-    private static final int MIN_TEMP = 17;
-    private static final int MAX_TEMP = 27; // 凯酷设定温度 17-27℃（另有 LO/HI）
+    // 温度/风量范围来自车型档案，不写死车型数值
+    private VehicleProfile profile() {
+        return VehicleController.get(this).profile();
+    }
 
     // 除霜和风向状态
     private boolean isFrontDefrostOn = false;
     private boolean isRearDefrostOn = false;
-    private int airDirection = 0; // 风向模式（凯酷 VHAL 模式值接入时在此对齐图标顺序）
+    private int airDirection = 0; // 风向模式编号（0..档案模式数-1，图标顺序接入时对齐）
     private int windLevel = 0; // 风速档位 0-8，0 为关闭
     // 空调命令下发后的短暂冷却：期间丢弃轮询回读，避免旧状态覆盖刚下发的指令
     private long acStateCooldownUntil = 0L;
@@ -303,10 +294,6 @@ public class MainActivity extends AppCompatActivity {
     private int seatHeatDriverLevel = 0;
     private int seatVentPassengerLevel = 0;
     private int seatHeatPassengerLevel = 0;
-    private static final String SEAT_VENT_DRIVER_STATE = "SET_DRIVER_SEAT_VENTILATING_STATE";
-    private static final String SEAT_HEAT_DRIVER_STATE = "SET_DRIVER_SEAT_HEATING_STATE";
-    private static final String SEAT_VENT_PASSENGER_STATE = "SET_PASSENGER_SEAT_VENTILATING_STATE";
-    private static final String SEAT_HEAT_PASSENGER_STATE = "SET_PASSENGER_SEAT_HEATING_STATE";
 
     // 音乐大卡片（黑胶唱片风格）
     private ImageView imgMusicDisc;
@@ -461,8 +448,7 @@ public class MainActivity extends AppCompatActivity {
             loadInstalledApps();
             initWeatherWidget();
             // 凯酷车辆信号桥预热（信号未接入时为空操作）
-            VehicleBridge.get().ensureStarted(this);
-            CarFeatureBridge.get().refreshConnection(this);
+            VehicleController.get(this).ensureStarted(this);
             refreshAcStateFromCar();
         });
 
@@ -949,20 +935,16 @@ public class MainActivity extends AppCompatActivity {
         }
         switch (target) {
             case "win_fl":
-                toggleWindowFromModel("BODYWORK_LEFT_FRONT_WINDOW",
-                        "BODYWORK_LF_WINDOW_CTRL_SET", "左前车窗");
+                toggleWindowFromModel(SignalId.WINDOW_FL, "左前车窗");
                 break;
             case "win_fr":
-                toggleWindowFromModel("BODYWORK_RIGHT_FRONT_WINDOW",
-                        "BODYWORK_RF_WINDOW_CTRL_SET", "右前车窗");
+                toggleWindowFromModel(SignalId.WINDOW_FR, "右前车窗");
                 break;
             case "win_rl":
-                toggleWindowFromModel("BODYWORK_LEFT_REAR_WINDOW",
-                        "BODYWORK_LR_WINDOW_CTRL_SET", "左后车窗");
+                toggleWindowFromModel(SignalId.WINDOW_RL, "左后车窗");
                 break;
             case "win_rr":
-                toggleWindowFromModel("BODYWORK_RIGHT_REAR_WINDOW",
-                        "BODYWORK_RR_WINDOW_CTRL_SET", "右后车窗");
+                toggleWindowFromModel(SignalId.WINDOW_RR, "右后车窗");
                 break;
             case "trunk":
                 toggleTrunkFromModel();
@@ -972,14 +954,13 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** 读取车窗当前状态后下发反向指令：已开则关闭，否则全开 */
-    private void toggleWindowFromModel(String stateFeature, String cmdFeature, String label) {
-        VehicleBridge.get().getFeature(this, stateFeature, (success, value, message) -> {
-            // 车窗控制特性用的是控制码而非百分比：1=全开 2=全关 4=半开 5=通风。
-            // 实测下发 100 会被车机当成「半开」，玻璃只降一半
-            int target = success && value > 0 ? 2 : 1;
+    /** 读取车窗开度后下发反向指令：已开则关闭，否则全开（开度百分比） */
+    private void toggleWindowFromModel(SignalId signal, String label) {
+        VehicleController controller = VehicleController.get(this);
+        controller.readSignal(this, signal, (success, value, message) -> {
+            int target = success && value > 0 ? 0 : 100;
             Log.i(TAG, "[CarModel] 点击" + label + " current=" + value + " target=" + target);
-            VehicleBridge.get().setFeature(this, cmdFeature, target, (ok, msg) -> {
+            controller.writeSignal(this, signal, target, (ok, msg) -> {
                 if (!ok) {
                     Toast.makeText(this, label + "操作失败", Toast.LENGTH_SHORT).show();
                     return;
@@ -996,7 +977,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** 后备箱圆点：打开前仍走二次确认，避免误触 */
     private void toggleTrunkFromModel() {
-        VehicleBridge.get().getFeature(this, "BODYWORK_LUGGAGE_DOOR",
+        VehicleController.get(this).readSignal(this, SignalId.TRUNK_OPEN,
                 (success, value, message) -> {
                     boolean willOpen = !(success && value > 0);
                     if (willOpen) {
@@ -1008,7 +989,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void setTrunkFromModel(boolean open) {
-        VehicleBridge.get().controlTrunk(this, open, (ok, msg) -> {
+        VehicleController.get(this).setTrunkOpen(this, open, (ok, msg) -> {
             if (!ok) {
                 Toast.makeText(this, msg != null ? msg : "后备箱控制失败",
                         Toast.LENGTH_SHORT).show();
@@ -1031,54 +1012,49 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         carModelStateQuerying = true;
-        VehicleBridge.get().getFeatures(this, CAR_MODEL_FEATURES, (success, values) -> {
+        VehicleController.get(this).requestBodyState(this, (success, state) -> {
             carModelStateQuerying = false;
-            if (!success || values == null || !carModelPolling) {
+            if (!success || state == null || !carModelPolling) {
                 return;
             }
-            pushCarModelState(values);
+            pushCarModelState(state);
         });
     }
 
-    /** 把车辆状态组装成 JSON 推送给 WebView */
-    private void pushCarModelState(Map<String, Integer> values) {
+    /** 把车身快照组装成 JSON 推送给 WebView */
+    private void pushCarModelState(VehicleStates.BodyState body) {
         if (carModelView == null) {
             return;
         }
         try {
-            // 车机上报的车窗状态是 0/1 开关量（实测降到一半也只报 1），
-            // 按开度百分比换算成 0/100 才能驱动玻璃行程动画
             JSONObject windows = new JSONObject();
-            windows.put("fl", openPercent(values, "BODYWORK_LEFT_FRONT_WINDOW"));
-            windows.put("fr", openPercent(values, "BODYWORK_RIGHT_FRONT_WINDOW"));
-            windows.put("rl", openPercent(values, "BODYWORK_LEFT_REAR_WINDOW"));
-            windows.put("rr", openPercent(values, "BODYWORK_RIGHT_REAR_WINDOW"));
+            windows.put("fl", openPercent(body.windowFl));
+            windows.put("fr", openPercent(body.windowFr));
+            windows.put("rl", openPercent(body.windowRl));
+            windows.put("rr", openPercent(body.windowRr));
 
             JSONObject doors = new JSONObject();
-            doors.put("fl", openState(values, "BODYWORK_LEFT_HAND_FRONT_DOOR"));
-            doors.put("fr", openState(values, "BODYWORK_RIGHT_HAND_FRONT_DOOR"));
-            doors.put("rl", openState(values, "BODYWORK_LEFT_HAND_REAR_DOOR"));
-            doors.put("rr", openState(values, "BODYWORK_RIGHT_HAND_REAR_DOOR"));
+            doors.put("fl", body.doorFl > 0 ? 1 : 0);
+            doors.put("fr", body.doorFr > 0 ? 1 : 0);
+            doors.put("rl", body.doorRl > 0 ? 1 : 0);
+            doors.put("rr", body.doorRr > 0 ? 1 : 0);
 
-            boolean headLight = isFeatureOn(values, "LIGHT_LOW_BEAM_LIGHT")
-                    || isFeatureOn(values, "LIGHT_HIGH_BEAM_LIGHT");
-            int turnState = valueOr(values, "LIGHT_TURN_SIGNAL_LIGHT_SWITCH_STATE", 1);
-
+            boolean headLight = body.lightLowBeam == 1 || body.lightHighBeam == 1;
             JSONObject lights = new JSONObject();
             lights.put("head", headLight);
-            lights.put("led", isFeatureOn(values, "LIGHT_DAY_RUNNING_LIGHT_AUTO_STATE"));
+            lights.put("led", body.lightDrl == 1);
             lights.put("tail", headLight);
             lights.put("brake", false);
             lights.put("reverse", false);
-            lights.put("turnL", turnState == 2 || turnState == 3);
-            lights.put("turnR", turnState == 4 || turnState == 5);
+            lights.put("turnL", body.lightTurn == 1 || body.lightTurn == 3);
+            lights.put("turnR", body.lightTurn == 2 || body.lightTurn == 3);
 
             JSONObject state = new JSONObject();
             state.put("windows", windows);
             state.put("doors", doors);
-            state.put("trunk", openState(values, "BODYWORK_LUGGAGE_DOOR"));
-            state.put("sunroof", openPercent(values, "BODYWORK_MOON_ROOF"));
-            state.put("sunshade", openPercent(values, "BODYWORK_SUNSHADE_PANEL_PERCENT"));
+            state.put("trunk", body.trunkOpen > 0 ? 1 : 0);
+            state.put("sunroof", openPercent(body.sunroof));
+            state.put("sunshade", openPercent(body.sunshade));
             state.put("lights", lights);
             if ((carModelPushLogTick++ % 5) == 0) {
                 Log.i(TAG, "[CarModel] push detail=" + vehicleDetailVisible
@@ -1092,30 +1068,9 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private int openState(Map<String, Integer> values, String feature) {
-        return valueOr(values, feature, 0) > 0 ? 1 : 0;
-    }
-
-    /**
-     * 车窗/天窗/遮阳帘开度百分比。
-     * 车机上这些状态可能是 0/1 布尔（0=关 1=开），也可能是 0-100 百分比，
-     * 统一换算成百分比交给模型驱动动画。
-     */
-    private int openPercent(Map<String, Integer> values, String feature) {
-        int value = valueOr(values, feature, 0);
-        if (value <= 1) {
-            return value * 100;
-        }
-        return Math.max(0, Math.min(100, value));
-    }
-
-    private boolean isFeatureOn(Map<String, Integer> values, String feature) {
-        return valueOr(values, feature, 0) == 1;
-    }
-
-    private int valueOr(Map<String, Integer> values, String feature, int fallback) {
-        Integer value = values.get(feature);
-        return value != null && value >= 0 ? value : fallback;
+    /** 开度百分比：不可用按 0，钳制到 0-100 */
+    private int openPercent(int value) {
+        return value < 0 ? 0 : Math.max(0, Math.min(100, value));
     }
 
     // ==================== 桌面控车卡片 ====================
@@ -1166,9 +1121,9 @@ public class MainActivity extends AppCompatActivity {
 
     private void onCarCardClicked(CarCard card) {
         // 打开后备箱属于高风险操作，先确认；关闭则直接执行
-        if (card.action == CarCard.Action.TRUNK) {
-            // 后备箱状态回读待凯酷信号接入
-            VehicleBridge.get().getFeature(this, card.stateFeature,
+        if (card.kind == CarCard.Kind.TRUNK) {
+            // 后备箱状态回读待信号接入
+            VehicleController.get(this).readSignal(this, card.signal,
                     (success, value, message) -> {
                         // 后备箱：0=关闭，1=打开
                         boolean willOpen = !(success && value > 0);
@@ -1184,7 +1139,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void performCarCard(CarCard card) {
-        Log.i("CarCard", "点击卡片: " + card.id + ", action=" + card.action);
+        Log.i("CarCard", "点击卡片: " + card.id + ", kind=" + card.kind);
         CarCardController.perform(this, card, (success, message) -> {
             if (!success) {
                 Log.w("CarCard", card.id + " 操作失败: " + message);
@@ -1217,7 +1172,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** 批量回读卡片状态（限频），失败时保持当前图标 */
     private void refreshCarCardStates(boolean force) {
-        if (!VehicleBridge.get().isConnected()) {
+        if (!VehicleController.get(MainActivity.this).isConnected()) {
             return;
         }
         long now = SystemClock.elapsedRealtime();
@@ -1231,24 +1186,18 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         List<CarCard> cards = CarCardStore.all();
-        List<String> features = new ArrayList<>();
+        List<SignalId> features = new ArrayList<>();
         for (CarCard card : cards) {
-            if (card.stateFeature == null) {
-                continue;
+            if (!features.contains(card.signal)) {
+                features.add(card.signal);
             }
-            if (card.action == CarCard.Action.DOOR_LOCK
-                    || card.action == CarCard.Action.MULTI
-                    || card.action == CarCard.Action.FIXED) {
-                continue;
-            }
-            features.add(card.stateFeature);
         }
         if (features.isEmpty()) {
             return;
         }
         cardStateRefreshing = true;
         lastCardStateRefreshAt = now;
-        VehicleBridge.get().getFeatures(this, features.toArray(new String[0]),
+        VehicleController.get(this).readSignals(this, features.toArray(new SignalId[0]),
                 (success, values) -> {
                     cardStateRefreshing = false;
                     if (cardStateRefreshPending) {
@@ -1261,7 +1210,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                     int before = CarCardState.version();
                     for (CarCard card : cards) {
-                        Integer value = values.get(card.stateFeature);
+                        Integer value = values.get(card.signal);
                         if (value != null) {
                             CarCardState.applyFeatureValue(card, value);
                         }
@@ -2623,14 +2572,9 @@ public class MainActivity extends AppCompatActivity {
         loadUiIcon("webui/img/navbar/sys_nav_bar_car.png", target);
     }
 
-    /** 打开原车设置：凯酷原厂设置包名待确认，先走系统设置入口 */
+    /** 打开原车设置：包名来自车型档案，未声明时车控层回退系统设置 */
     private void openCarSettings() {
-        try {
-            Intent intent = new Intent(android.provider.Settings.ACTION_SETTINGS);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
-        } catch (Exception e) {
-            Log.e(TAG, "启动原车设置失败: " + e.getMessage(), e);
+        if (!VehicleController.get(this).openFactorySettings(this)) {
             Toast.makeText(this, "未找到原车设置", Toast.LENGTH_SHORT).show();
         }
     }
@@ -3068,9 +3012,11 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** 凯酷原厂语音助手入口待实车确认，确认前只提示不发未知广播 */
+    /** 原厂语音助手入口来自车型档案，未声明时只提示不发未知广播 */
     private void wakeVoiceAssistant() {
-        Toast.makeText(this, "凯酷语音助手入口尚未确认", Toast.LENGTH_SHORT).show();
+        if (!VehicleController.get(this).wakeVoiceAssistant(this)) {
+            Toast.makeText(this, "原厂语音助手入口尚未确认", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void setupClickListeners() {
@@ -3116,7 +3062,7 @@ public class MainActivity extends AppCompatActivity {
         View btnCarAc = findViewById(R.id.btn_car_ac);
         if (btnCarAc != null) {
             btnCarAc.setOnClickListener(v -> {
-                if (!CarControlHelper.openOriginalAcInterface(this)) {
+                if (!VehicleController.get(this).openFactoryHvac(this)) {
                     Toast.makeText(this, "未找到原车空调应用", Toast.LENGTH_SHORT).show();
                 }
             });
@@ -3125,7 +3071,7 @@ public class MainActivity extends AppCompatActivity {
         // 空调开关
         View btnAcPower = findViewById(R.id.btn_ac_power);
         if (btnAcPower != null) {
-            btnAcPower.setOnClickListener(v -> sendAcCommand("power", isAcOn ? 0 : 1));
+            btnAcPower.setOnClickListener(v -> sendAcCommand(SignalId.HVAC_POWER, isAcOn ? 0 : 1));
         }
 
         // 温度减小
@@ -3134,8 +3080,8 @@ public class MainActivity extends AppCompatActivity {
             btnAcMinus.setOnClickListener(v -> {
                 if (!isAcOn) {
                     Toast.makeText(this, "请先开启空调", Toast.LENGTH_SHORT).show();
-                } else if (currentTemp > MIN_TEMP) {
-                    sendAcCommand("temp", currentTemp - 1);
+                } else if (currentTemp > profile().hvacTempMinC) {
+                    sendAcCommand(SignalId.HVAC_TEMP_SET, currentTemp - 1);
                 }
             });
         }
@@ -3146,8 +3092,8 @@ public class MainActivity extends AppCompatActivity {
             btnAcPlus.setOnClickListener(v -> {
                 if (!isAcOn) {
                     Toast.makeText(this, "请先开启空调", Toast.LENGTH_SHORT).show();
-                } else if (currentTemp < MAX_TEMP) {
-                    sendAcCommand("temp", currentTemp + 1);
+                } else if (currentTemp < profile().hvacTempMaxC) {
+                    sendAcCommand(SignalId.HVAC_TEMP_SET, currentTemp + 1);
                 }
             });
         }
@@ -3156,14 +3102,14 @@ public class MainActivity extends AppCompatActivity {
         View btnDefrostFront = findViewById(R.id.btn_defrost_front);
         if (btnDefrostFront != null) {
             btnDefrostFront.setOnClickListener(v ->
-                    sendAcCommand("frontDefrost", isFrontDefrostOn ? 0 : 1));
+                    sendAcCommand(SignalId.HVAC_DEFROST_FRONT, isFrontDefrostOn ? 0 : 1));
         }
 
         // 后挡风玻璃除霜
         View btnDefrostRear = findViewById(R.id.btn_defrost_rear);
         if (btnDefrostRear != null) {
             btnDefrostRear.setOnClickListener(v ->
-                    sendAcCommand("rearDefrost", isRearDefrostOn ? 0 : 1));
+                    sendAcCommand(SignalId.HVAC_DEFROST_REAR, isRearDefrostOn ? 0 : 1));
         }
 
         // 内外循环
@@ -3174,7 +3120,7 @@ public class MainActivity extends AppCompatActivity {
                     Toast.makeText(this, "请先开启空调", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                sendAcCommand("cycle", acCycleMode == 1 ? 0 : 1);
+                sendAcCommand(SignalId.HVAC_CYCLE_INNER, acCycleMode == 1 ? 0 : 1);
             });
             applyPressScale(btnAcCycle, 1.2f);
         }
@@ -3186,12 +3132,13 @@ public class MainActivity extends AppCompatActivity {
         bindSeatButton(R.id.btn_seat_heat_passenger, false, true);
         applySeatIcons();
 
-        // 空调吹风角度调节（图标模式 1-7 循环；凯酷 VHAL 模式值接入时对齐）
+        // 空调吹风角度调节（按档案风向模式数循环）
         View btnAirDirection = findViewById(R.id.btn_air_direction);
         if (btnAirDirection != null) {
             btnAirDirection.setOnClickListener(v -> {
-                int next = airDirection >= 1 && airDirection < 7 ? airDirection + 1 : 1;
-                sendAcCommand("mode", next);
+                int modeCount = Math.max(1, profile().hvacAirModeCount);
+                int next = (airDirection + 1) % modeCount;
+                sendAcCommand(SignalId.HVAC_AIR_MODE, next);
             });
         }
 
@@ -3200,7 +3147,7 @@ public class MainActivity extends AppCompatActivity {
         if (btnWindMinus != null) {
             btnWindMinus.setOnClickListener(v -> {
                 if (windLevel > 0) {
-                    sendAcCommand("wind", windLevel - 1);
+                    sendAcCommand(SignalId.HVAC_FAN_LEVEL, windLevel - 1);
                 }
             });
         }
@@ -3208,8 +3155,8 @@ public class MainActivity extends AppCompatActivity {
         View btnWindPlus = findViewById(R.id.btn_wind_plus);
         if (btnWindPlus != null) {
             btnWindPlus.setOnClickListener(v -> {
-                if (windLevel < 8) { // 凯酷风量 UI 上限 8
-                    sendAcCommand("wind", windLevel + 1);
+                if (windLevel < profile().hvacFanMax) {
+                    sendAcCommand(SignalId.HVAC_FAN_LEVEL, windLevel + 1);
                 }
             });
         }
@@ -3599,7 +3546,7 @@ public class MainActivity extends AppCompatActivity {
      * 从车机读取空调状态并刷新界面（不可用时保持当前显示，不打扰用户）
      */
     private void refreshAcStateFromCar() {
-        VehicleBridge.get().requestState(this, (success, message, state) -> {
+        VehicleController.get(this).requestHvacState(this, (success, message, state) -> {
             // 命令刚下发时回读可能还是旧值，直接丢弃，交给命令回调刷新
             if (SystemClock.elapsedRealtime() < acStateCooldownUntil) {
                 return;
@@ -3625,9 +3572,9 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
                     refreshSystemStatusIcons();
-                    // 凯酷信号未接入时不做车辆/空调/座椅回读，只保留系统图标刷新，
+                    // 车辆信号未接入时不做车辆/空调/座椅回读，只保留系统图标刷新，
                     // 轮询间隔拉长到 15 秒；接入后自动恢复 1 秒级同步。
-                    if (VehicleBridge.get().isConnected()) {
+                    if (VehicleController.get(MainActivity.this).isConnected()) {
                         refreshVehicleState();
                         refreshCarCardStates(false);
                         if (SystemClock.elapsedRealtime() >= acStateCooldownUntil) {
@@ -3636,7 +3583,7 @@ public class MainActivity extends AppCompatActivity {
                         refreshSeatState();
                     }
                     if (handler != null) {
-                        handler.postDelayed(this, VehicleBridge.get().isConnected()
+                        handler.postDelayed(this, VehicleController.get(MainActivity.this).isConnected()
                                 ? VEHICLE_POLL_INTERVAL_MS : 15000L);
                     }
                 }
@@ -3658,7 +3605,7 @@ public class MainActivity extends AppCompatActivity {
      * 从车机读取档位 / 油量 / 续航（不可用时保持当前显示）
      */
     private void refreshVehicleState() {
-        VehicleBridge.get().requestVehicleState(this, (success, state) -> {
+        VehicleController.get(this).requestDriveState(this, (success, state) -> {
             if (success && state != null) {
                 applyVehicleState(state);
             }
@@ -3668,42 +3615,42 @@ public class MainActivity extends AppCompatActivity {
     /**
      * 把车机返回的档位 / 续航同步到左上角状态栏
      */
-    private void applyVehicleState(VehicleBridge.VehicleState state) {
+    private void applyVehicleState(VehicleStates.DriveState state) {
         int displayGear = mapCarGearToDisplay(state.gear);
         if (displayGear >= 0 && displayGear != currentGear) {
             currentGear = displayGear;
             updateGearDisplay();
         }
         if (batteryView != null) {
-            // 凯酷为燃油车：油量百分比 + 续航里程
-            if (state.fuelPercent >= 0) {
-                batteryView.setBatteryLevel(state.fuelPercent);
+            // 能量百分比 + 续航里程（燃油/纯电语义一致）
+            if (state.energyPercent >= 0) {
+                batteryView.setBatteryLevel(state.energyPercent);
             }
-            if (state.fuelRange >= 0) {
-                batteryView.setRange(state.fuelRange);
+            if (state.energyRangeKm >= 0) {
+                batteryView.setRange(state.energyRangeKm);
             }
         }
         if (cardManager != null) {
             // 胎压：车机返回 kPa，卡片按 bar 显示
-            if (state.tpFl >= 0 || state.tpFr >= 0 || state.tpRl >= 0 || state.tpRr >= 0) {
+            if (state.tireFl >= 0 || state.tireFr >= 0 || state.tireRl >= 0 || state.tireRr >= 0) {
                 cardManager.updateTirePressure(
-                        state.tpFl >= 0 ? state.tpFl / 100f : -1f,
-                        state.tpFr >= 0 ? state.tpFr / 100f : -1f,
-                        state.tpRl >= 0 ? state.tpRl / 100f : -1f,
-                        state.tpRr >= 0 ? state.tpRr / 100f : -1f);
+                        state.tireFl >= 0 ? state.tireFl / 100f : -1f,
+                        state.tireFr >= 0 ? state.tireFr / 100f : -1f,
+                        state.tireRl >= 0 ? state.tireRl / 100f : -1f,
+                        state.tireRr >= 0 ? state.tireRr / 100f : -1f);
             }
         }
         // 主驾锁图标：已锁车时显示“解锁”操作，未锁车时显示“上锁”操作
-        if (state.lock >= 0) {
+        if (state.doorLocked >= 0) {
             int before = CarCardState.version();
-            CarCardState.setDoorLocked(state.lock == 1);
+            CarCardState.setDoorLocked(state.doorLocked == 1);
             if (CarCardState.version() != before) {
                 refreshCarCardUi();
             }
         }
     }
 
-    /** VehicleBridge 已返回桌面档位下标（0=P, 1=R, 2=N, 3=D），这里只做范围校验 */
+    /** 车控层已返回桌面档位下标（0=P, 1=R, 2=N, 3=D），这里只做范围校验 */
     private int mapCarGearToDisplay(int gear) {
         return gear >= 0 && gear <= 3 ? gear : -1;
     }
@@ -3711,7 +3658,7 @@ public class MainActivity extends AppCompatActivity {
     /**
      * 把车机返回的空调状态同步到本地字段与界面
      */
-    private void applyAcState(VehicleBridge.AcState state) {
+    private void applyAcState(VehicleStates.HvacState state) {
         // 每秒轮询时只有状态变化才刷新图标，避免反复解码图片
         boolean displayChanged = false;
         if (state.power >= 0) {
@@ -3721,23 +3668,23 @@ public class MainActivity extends AppCompatActivity {
                 displayChanged = true;
             }
         }
-        if (state.temp >= MIN_TEMP && state.temp <= MAX_TEMP && state.temp != currentTemp) {
-            currentTemp = state.temp;
+        if (state.tempSet >= profile().hvacTempMinC && state.tempSet <= profile().hvacTempMaxC && state.tempSet != currentTemp) {
+            currentTemp = state.tempSet;
             displayChanged = true;
         }
-        if (state.wind >= 0 && state.wind != windLevel) {
-            windLevel = state.wind;
+        if (state.fanLevel >= 0 && state.fanLevel != windLevel) {
+            windLevel = state.fanLevel;
             updateWindLevelIcon();
         }
-        if (state.mode >= 0) {
-            int direction = state.mode % 8;
+        if (state.airMode >= 0) {
+            int direction = state.airMode % Math.max(1, profile().hvacAirModeCount);
             if (direction != airDirection) {
                 airDirection = direction;
                 updateAirDirectionIcon();
             }
         }
-        if (state.frontDefrost >= 0) {
-            boolean on = state.frontDefrost != 0;
+        if (state.defrostFront >= 0) {
+            boolean on = state.defrostFront != 0;
             if (on != isFrontDefrostOn) {
                 isFrontDefrostOn = on;
                 loadUiIcon(on
@@ -3749,15 +3696,15 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
         }
-        if (state.rearDefrost >= 0) {
-            boolean on = state.rearDefrost != 0;
+        if (state.defrostRear >= 0) {
+            boolean on = state.defrostRear != 0;
             if (on != isRearDefrostOn) {
                 isRearDefrostOn = on;
                 setAcIconActive(imgDefrostRear, on);
             }
         }
-        if (state.cycle >= 0) {
-            acCycleMode = state.cycle;
+        if (state.cycleInner >= 0) {
+            acCycleMode = state.cycleInner;
             ImageView cycle = findViewById(R.id.img_ac_cycle);
             if (cycle != null) {
                 // 主题切换后也要重刷图标颜色
@@ -3777,7 +3724,7 @@ public class MainActivity extends AppCompatActivity {
 
     // ==================== 座椅通风 / 加热 ====================
 
-    /** 座椅按钮：主 / 副驾 × 通风 / 加热，点击切换 关闭 → 一档 → 二档 → 关闭 */
+    /** 座椅按钮绑定 */
     private void bindSeatButton(int buttonId, boolean driver, boolean heat) {
         View button = findViewById(buttonId);
         if (button == null) {
@@ -3787,6 +3734,7 @@ public class MainActivity extends AppCompatActivity {
         applyPressScale(button, 1.2f);
     }
 
+    /** 座椅按钮：主 / 副驾 × 通风 / 加热，点击按档案档位数循环 */
     private void cycleSeatLevel(boolean driver, boolean heat) {
         int current;
         if (driver) {
@@ -3794,17 +3742,16 @@ public class MainActivity extends AppCompatActivity {
         } else {
             current = heat ? seatHeatPassengerLevel : seatVentPassengerLevel;
         }
-        int nextLevel = (current + 1) % 3;
-        // 车机座椅档位原始值：1=关闭，2=一档，3=二档
-        int rawValue = nextLevel + 1;
-        String state;
+        int max = profile().seatLevelMax;
+        int nextLevel = current >= max ? 0 : current + 1;
+        SignalId signal;
         if (driver) {
-            state = heat ? SEAT_HEAT_DRIVER_STATE : SEAT_VENT_DRIVER_STATE;
+            signal = heat ? SignalId.SEAT_HEAT_DRIVER : SignalId.SEAT_VENT_DRIVER;
         } else {
-            state = heat ? SEAT_HEAT_PASSENGER_STATE : SEAT_VENT_PASSENGER_STATE;
+            signal = heat ? SignalId.SEAT_HEAT_PASSENGER : SignalId.SEAT_VENT_PASSENGER;
         }
-        VehicleBridge.get().setFeature(this, state + "_SET", rawValue, (success, message) -> {
-        });
+        VehicleController.get(this).writeSignal(this, signal, nextLevel,
+                (success, message) -> { });
         if (driver) {
             if (heat) {
                 seatHeatDriverLevel = nextLevel;
@@ -3821,32 +3768,18 @@ public class MainActivity extends AppCompatActivity {
         applySeatIcons();
     }
 
-    /** 每秒轮询时读取主/副驾座椅通风加热档位 */
+    /** 轮询时读取主 / 副驾座椅通风加热档位（领域档位 0=关） */
     private void refreshSeatState() {
-        VehicleBridge.get().getFeatures(this, new String[]{
-                SEAT_VENT_DRIVER_STATE, SEAT_HEAT_DRIVER_STATE,
-                SEAT_VENT_PASSENGER_STATE, SEAT_HEAT_PASSENGER_STATE}, (success, values) -> {
-            if (!success || values == null) {
+        VehicleController.get(this).requestSeatState(this, (success, state) -> {
+            if (!success || state == null) {
                 return;
             }
-            int ventDriver = seatLevel(values.get(SEAT_VENT_DRIVER_STATE));
-            int heatDriver = seatLevel(values.get(SEAT_HEAT_DRIVER_STATE));
-            int ventPassenger = seatLevel(values.get(SEAT_VENT_PASSENGER_STATE));
-            int heatPassenger = seatLevel(values.get(SEAT_HEAT_PASSENGER_STATE));
-            seatVentDriverLevel = ventDriver;
-            seatHeatDriverLevel = heatDriver;
-            seatVentPassengerLevel = ventPassenger;
-            seatHeatPassengerLevel = heatPassenger;
+            if (state.ventDriver >= 0) seatVentDriverLevel = state.ventDriver;
+            if (state.heatDriver >= 0) seatHeatDriverLevel = state.heatDriver;
+            if (state.ventPassenger >= 0) seatVentPassengerLevel = state.ventPassenger;
+            if (state.heatPassenger >= 0) seatHeatPassengerLevel = state.heatPassenger;
             applySeatIcons();
         });
-    }
-
-    /** 车机座椅档位原始值收敛：1=关闭，2=一档，3=二档 → 0 / 1 / 2 */
-    private static int seatLevel(Integer value) {
-        if (value == null || value <= 1) {
-            return 0;
-        }
-        return Math.min(value - 1, 2);
     }
 
     private void applySeatIcons() {
@@ -3889,15 +3822,15 @@ public class MainActivity extends AppCompatActivity {
     /**
      * 下发空调命令到车机，成功后按回读状态刷新界面
      */
-    private void sendAcCommand(String key, int value) {
+    private void sendAcCommand(SignalId signal, int value) {
         // 命令期间暂停轮询回读，避免旧状态把刚切换的界面又刷回去
         acStateCooldownUntil = SystemClock.elapsedRealtime() + 2500L;
         // 电源开关先本地反馈，车机回读有延迟时也不会出现"点了没反应"
-        if ("power".equals(key)) {
+        if (signal == SignalId.HVAC_POWER) {
             isAcOn = value != 0;
             updateAcTempDisplay();
         }
-        VehicleBridge.get().setValue(this, key, value, (success, message, state) -> {
+        VehicleController.get(this).setHvac(this, signal, value, (success, message, state) -> {
             if (!success) {
                 Toast.makeText(this, "空调控制失败：" + message, Toast.LENGTH_SHORT).show();
                 // 失败时回读真实状态，撤销本地乐观切换

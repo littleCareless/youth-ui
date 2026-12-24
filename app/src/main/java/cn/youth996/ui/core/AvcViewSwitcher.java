@@ -10,10 +10,10 @@ import android.content.Context;
 import android.util.Log;
 
 /**
- * 原厂 360 视角切换（凯酷占位）。
+ * 原厂 360 视角切换（占位）。
  *
  * 原上游通过比亚迪 360 服务的 Messenger 切视角，已移除。
- * 凯酷原厂 360 的服务/协议待实车确认，确认前所有指令为空操作，
+ * 原厂 360 的服务/协议待各车型实车确认，确认前所有指令为空操作，
  * 转向小窗默认关闭，不影响原厂倒车/360 全屏显示。
  */
 public final class AvcViewSwitcher {
@@ -38,11 +38,11 @@ public final class AvcViewSwitcher {
     }
 
     public void switchTo(Context context, boolean right) {
-        Log.d(TAG, "凯酷 360 视角切换尚未接入");
+        Log.d(TAG, "360 视角切换尚未接入");
     }
 
     public void sendCommand(Context context, int what) {
-        Log.d(TAG, "凯酷 360 指令尚未接入: " + what);
+        Log.d(TAG, "360 指令尚未接入: " + what);
     }
 
     void cancelPendingShow() {

@@ -20,8 +20,8 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import cn.youth996.ui.R;
-import cn.youth996.ui.carcontrol.CarCardChipAdapter;
-import cn.youth996.ui.carcontrol.CarCardStore;
+import cn.youth996.ui.cards.CarCardChipAdapter;
+import cn.youth996.ui.cards.CarCardStore;
 
 /**
  * 桌面卡片设置

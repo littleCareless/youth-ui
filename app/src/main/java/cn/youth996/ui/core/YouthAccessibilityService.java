@@ -19,8 +19,8 @@ import java.util.List;
 
 import cn.youth996.ui.adb.AdbEnhancedClient;
 import cn.youth996.ui.adb.AdbAuthorizationKeeper;
-import cn.youth996.ui.carcontrol.KeyActionManager;
-import cn.youth996.ui.carcontrol.SteeringKeyAssistant;
+import cn.youth996.ui.input.KeyActionManager;
+import cn.youth996.ui.input.SteeringKeyAssistant;
 
 public class YouthAccessibilityService extends AccessibilityService {
     private static final String TAG = "YouthAccessibilityService";

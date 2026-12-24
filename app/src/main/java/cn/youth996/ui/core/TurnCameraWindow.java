@@ -12,12 +12,13 @@ import android.util.Log;
 import android.view.MotionEvent;
 import android.view.Surface;
 
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import cn.youth996.ui.adb.AdbEnhancedClient;
-import cn.youth996.ui.carcontrol.VehicleBridge;
+import cn.youth996.ui.vehicle.api.SignalId;
+import cn.youth996.ui.vehicle.api.VehicleStates;
+import cn.youth996.ui.vehicle.control.VehicleController;
 
 /**
  * 转向小窗影像
@@ -26,9 +27,8 @@ import cn.youth996.ui.carcontrol.VehicleBridge;
  * 用一个小窗口显示 360 内的左侧/右侧视角。
  *
  * 实现方式：
- *   1. 桌面在前台时轮询转向灯状态（{@link VehicleBridge} 读取
- *      转向灯状态，凯酷信号待确认）；
- *   2. 转向灯亮起后，把原厂 360（凯酷包名待实车确认）拉进
+ *   1. 桌面在前台时轮询转向灯状态（车控层读取转向灯领域信号）；
+ *   2. 转向灯亮起后，把原厂 360（包名待各车型实车确认）拉进
  *      独立的虚拟屏小窗（复用 {@link PipDisplayManager}），摄像头画面正常输出；
  *   3. 界面渲染完成后自动切到左/右视角：先尝试无障碍按 ID 点击，
  *      虚拟屏不在无障碍窗口列表里时，改用 {@link PipTouchClient} 按相对坐标注入触摸；
@@ -45,9 +45,22 @@ public final class TurnCameraWindow {
     private static final String PREFS_NAME = "turn_camera_settings";
     private static final String KEY_ENABLED = "turn_camera_enabled";
 
-    /** 凯酷原厂 360 影像应用与界面：待实车确认，空表示未确认（小窗不拉起任何应用） */
-    private static final String AVC_PACKAGE = "";
-    private static final String AVC_ACTIVITY = "";
+    /** 原厂 360 包名/Activity 来自车型档案，未声明时为空（小窗不拉起任何应用） */
+    private String avcPackage() {
+        if (host == null) {
+            return "";
+        }
+        String pkg = VehicleController.get(host).profile().factoryAvcPackage;
+        return pkg != null ? pkg : "";
+    }
+
+    private String avcActivity() {
+        if (host == null) {
+            return "";
+        }
+        String activity = VehicleController.get(host).profile().factoryAvcActivity;
+        return activity != null ? activity : "";
+    }
     /** 原厂 360 界面里的左/右 2D 视角按钮 ID */
     private static final String AVC_LEFT_BUTTON = "hc_left_2d_button";
     private static final String AVC_RIGHT_BUTTON = "hc_right_2d_button";
@@ -91,18 +104,10 @@ public final class TurnCameraWindow {
     private static final float DIRECT_ASPECT =
             (DIRECT_CROP_RIGHT - DIRECT_CROP_LEFT) * 1280f / 720f;
 
-    /**
-     * 转向灯开关状态（本车 LIGHT_LEFT/RIGHT_TURN_SIGNAL_LIGHT 恒为 0 不可用，
-     * 只能读这个合并状态）：1=关闭 2/3=左 4/5=右
-     */
-    private static final String FEATURE_TURN_SIGNAL = "LIGHT_TURN_SIGNAL_LIGHT_SWITCH_STATE";
-    private static final String[] TURN_FEATURES = {FEATURE_TURN_SIGNAL};
-
-    private static final int TURN_STATE_OFF = 1;
-    private static final int TURN_STATE_LEFT = 2;
-    private static final int TURN_STATE_LEFT_LOCKED = 3;
-    private static final int TURN_STATE_RIGHT = 4;
-    private static final int TURN_STATE_RIGHT_LOCKED = 5;
+    // 转向灯领域值：0=无 1=左 2=右 3=双闪（原始枚举换算在协议层）
+    private static final int TURN_OFF = 0;
+    private static final int TURN_LEFT = 1;
+    private static final int TURN_RIGHT = 2;
 
     /** 转向灯状态轮询间隔 */
     private static final long POLL_INTERVAL_MS = 600L;
@@ -133,8 +138,8 @@ public final class TurnCameraWindow {
     private static final int DIRECTION_LEFT = 1;
     private static final int DIRECTION_RIGHT = 2;
 
-    /** 车机档位原始值：1=P 2=R 3=N 4/5/6=D（与 MainActivity#mapCarGearToDisplay 一致） */
-    private static final int CAR_GEAR_REVERSE = 2;
+    /** 领域档位：0=P 1=R 2=N 3=D */
+    private static final int GEAR_REVERSE = 1;
 
     private static TurnCameraWindow sInstance;
 
@@ -176,7 +181,7 @@ public final class TurnCameraWindow {
     private int windowHeight;
     private int windowX;
     private int windowY;
-    /** 直连摄像头小窗（凯酷通道待确认，默认关闭） */
+    /** 直连摄像头小窗（通道待各车型确认，默认关闭） */
     private final TurnCameraView directView = new TurnCameraView();
     /** 当前窗口是否走直连取流；失败时回退虚拟屏镜像方案 */
     private volatile boolean directMode;
@@ -318,24 +323,24 @@ public final class TurnCameraWindow {
         // 档位优先入队，只有小窗接管期间加快档位读取，转向灯保持原频率。
         if (!queryingGear) {
             queryingGear = true;
-            VehicleBridge.get().requestVehicleState(host, this::onVehicleState);
+            VehicleController.get(host).requestDriveState(host, this::onDriveState);
         }
         long now = SystemClock.elapsedRealtime();
         if (!querying && now >= nextTurnPoll) {
             nextTurnPoll = now + POLL_INTERVAL_MS;
             querying = true;
-            VehicleBridge.get().getFeatures(host, TURN_FEATURES, this::onTurnState);
+            VehicleController.get(host).readSignal(host, SignalId.LIGHT_TURN, this::onTurnState);
         }
         main.postDelayed(pollRunnable, windowShowing || stopping || releasingPreview || reverseGear
                 ? ACTIVE_GEAR_INTERVAL_MS : POLL_INTERVAL_MS);
     }
 
-    private void onTurnState(boolean success, Map<String, Integer> values) {
+    private void onTurnState(boolean success, int state, String message) {
         querying = false;
         if (!polling || host == null) {
             return;
         }
-        if (!success || values == null) {
+        if (!success) {
             if (lastQuerySuccess) {
                 lastQuerySuccess = false;
                 Log.w(TAG, "转向灯状态读取失败");
@@ -343,23 +348,19 @@ public final class TurnCameraWindow {
             return;
         }
         lastQuerySuccess = true;
-        Integer raw = values.get(FEATURE_TURN_SIGNAL);
-        int state = raw != null ? raw : -1;
         if (state == lastTurnState) {
             return;
         }
         lastTurnState = state;
         Log.i(TAG, "转向灯状态: " + state);
-        boolean left = state == TURN_STATE_LEFT || state == TURN_STATE_LEFT_LOCKED;
-        boolean right = state == TURN_STATE_RIGHT || state == TURN_STATE_RIGHT_LOCKED;
+        boolean left = state == TURN_LEFT;
+        boolean right = state == TURN_RIGHT;
         if (!left && !right) {
-            // 未知值（如双闪）不改变当前窗口，只有确认关闭才收起
-            if (state == TURN_STATE_OFF) {
+            if (state == TURN_OFF) {
                 scheduleClose();
             }
             return;
         }
-        // 转向灯仍亮着：取消待执行的关闭
         closeToken++;
         showForDirection(left ? DIRECTION_LEFT : DIRECTION_RIGHT);
     }
@@ -371,7 +372,7 @@ public final class TurnCameraWindow {
      *   1. 小窗开着时 360 任务被锁在虚拟屏，原厂倒车影像无法在主屏全屏显示；
      *   2. 转向灯熄灭关窗时 force-stop 360 进程，把正在显示的倒车全景一起杀掉。
      */
-    private void onVehicleState(boolean success, VehicleBridge.VehicleState state) {
+    private void onDriveState(boolean success, VehicleStates.DriveState state) {
         queryingGear = false;
         if (!polling) {
             return;
@@ -379,7 +380,7 @@ public final class TurnCameraWindow {
         if (!success || state == null || state.gear < 0) {
             return;
         }
-        boolean reverse = state.gear == CAR_GEAR_REVERSE;
+        boolean reverse = state.gear == GEAR_REVERSE;
         if (reverse == reverseGear) {
             return;
         }
@@ -403,7 +404,7 @@ public final class TurnCameraWindow {
         if (windowShowing) {
             if (!directMode) {
                 releasingPreview = true;
-                PipDisplayManager.get().releaseLaterIfSame(AVC_PACKAGE, 0L, this::onPreviewReleased);
+                PipDisplayManager.get().releaseLaterIfSame(avcPackage(), 0L, this::onPreviewReleased);
             }
             windowShowing = false;
             appliedButtonId = null;
@@ -472,7 +473,7 @@ public final class TurnCameraWindow {
     private boolean isWindowAlive() {
         return directMode
                 ? directView.isShowing()
-                : PipDisplayManager.get().isShowing(AVC_PACKAGE);
+                : PipDisplayManager.get().isShowing(avcPackage());
     }
 
     private boolean openWindow(int direction) {
@@ -509,7 +510,7 @@ public final class TurnCameraWindow {
     }
 
     /**
-     * 直连方案：TextureView 的 Surface 交给凯酷摄像头通道（待确认），
+     * 直连方案：TextureView 的 Surface 交给现代起亚摄像头通道（待各车型确认），
      * 摄像头画面零拷贝直出纹理，不再依赖原厂 360 界面
      */
     private boolean openDirectWindow(final int direction) {
@@ -532,7 +533,7 @@ public final class TurnCameraWindow {
                         outputSurface = new Surface(surfaceTexture);
                         CameraSurfaceProvider.setSurface(outputSurface);
                         switchDirectView(appliedDirection);
-                        VehicleBridge.get().startCamera(activity,
+                        VehicleController.get(activity).startCamera(activity,
                                 TurnCameraView.FRAME_WIDTH, TurnCameraView.FRAME_HEIGHT,
                                 (success, message) -> {
                                     if (session != directViewToken || !directMode) return;
@@ -640,14 +641,14 @@ public final class TurnCameraWindow {
         if (hiddenAvcPreview) {
             return;
         }
-        if (PipDisplayManager.get().isShowing(AVC_PACKAGE)) {
+        if (PipDisplayManager.get().isShowing(avcPackage())) {
             // 回退方案已经在显示的虚拟屏小窗，直接复用
             hiddenAvcPreview = true;
             return;
         }
         PipDisplayManager.CropSpec crop = new PipDisplayManager.CropSpec(
                 960, 495, 0f, 0f, 1f, 1f);
-        hiddenAvcPreview = PipDisplayManager.get().showInOverlay(host, AVC_PACKAGE, AVC_ACTIVITY,
+        hiddenAvcPreview = PipDisplayManager.get().showInOverlay(host, avcPackage(), avcActivity(),
                 -4000, -4000, 960, 495, 120, crop);
         Log.i(TAG, "隐藏 360 预览: " + hiddenAvcPreview);
     }
@@ -667,7 +668,7 @@ public final class TurnCameraWindow {
             AvcViewSwitcher.get().sendCommand(appContext, AvcViewSwitcher.MSG_EXIT);
         }
         releasingPreview = true;
-        PipDisplayManager.get().releaseLaterIfSame(AVC_PACKAGE, 1000L, this::onPreviewReleased);
+        PipDisplayManager.get().releaseLaterIfSame(avcPackage(), 1000L, this::onPreviewReleased);
     }
 
     private void onPreviewReleased() {
@@ -734,7 +735,7 @@ public final class TurnCameraWindow {
     }
 
     private void requestStop(Context context, int attempt) {
-        VehicleBridge.get().stopCamera(context, (success, message) -> {
+        VehicleController.get(context).stopCamera(context, (success, message) -> {
             if (!success) {
                 Log.e(TAG, "停流未确认，暂停重新取流: " + message);
                 markIncompatible(context);
@@ -769,7 +770,7 @@ public final class TurnCameraWindow {
                 AVC_CAMERA_CROP_LEFT, AVC_CAMERA_CROP_TOP,
                 AVC_CAMERA_CROP_RIGHT, AVC_CAMERA_CROP_BOTTOM);
         // 用系统悬浮层承载小窗，层级高于高德地图这类应用悬浮窗
-        boolean shown = PipDisplayManager.get().showInOverlay(host, AVC_PACKAGE, AVC_ACTIVITY,
+        boolean shown = PipDisplayManager.get().showInOverlay(host, avcPackage(), avcActivity(),
                 x, y, windowWidth, windowHeight, dpi, crop);
         if (!shown) {
             Log.w(TAG, "转向小窗打开失败");
@@ -795,7 +796,7 @@ public final class TurnCameraWindow {
      */
     private void scheduleClick(final int direction) {
         final int token = ++clickToken;
-        final int displayId = PipDisplayManager.get().getDisplayId(AVC_PACKAGE);
+        final int displayId = PipDisplayManager.get().getDisplayId(avcPackage());
         // 点击坐标按虚拟屏完整界面换算（小窗只显示裁切后的画面，窗口尺寸不能用来换算）
         final int width = displayWidth;
         final int height = displayHeight;
@@ -867,7 +868,7 @@ public final class TurnCameraWindow {
         // 倒车影像/转向联动的触发链（实测杀过之后挂 R 档状态机停在 Idle、
         // activity 为 null，倒车全景不再弹出）。
         // 只回收虚拟屏，让 360 任务回到主屏，随后把桌面切回前台压住它。
-        PipDisplayManager.get().releaseKeepTask(AVC_PACKAGE);
+        PipDisplayManager.get().releaseKeepTask(avcPackage());
         if (!immediate) {
             bringDesktopToFront();
         }
@@ -901,7 +902,7 @@ public final class TurnCameraWindow {
 
     private boolean isAvcForeground() {
         YouthAccessibilityService service = YouthAccessibilityService.getInstance();
-        return service != null && AVC_PACKAGE.equals(service.getActiveWindowPackage());
+        return service != null && avcPackage().equals(service.getActiveWindowPackage());
     }
 
     private int dp(int value) {

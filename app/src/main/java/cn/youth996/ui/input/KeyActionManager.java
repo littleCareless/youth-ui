@@ -1,4 +1,4 @@
-package cn.youth996.ui.carcontrol;
+package cn.youth996.ui.input;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
@@ -22,6 +22,10 @@ import java.util.Map;
 import cn.youth996.ui.adb.AdbEnhancedClient;
 import cn.youth996.ui.core.YouthAccessibilityService;
 import cn.youth996.ui.service.MediaNotificationListenerService;
+import cn.youth996.ui.vehicle.api.SignalId;
+import cn.youth996.ui.vehicle.api.VehicleProfile;
+import cn.youth996.ui.vehicle.api.VehicleStates;
+import cn.youth996.ui.vehicle.control.VehicleController;
 
 /**
  * 方向盘按键自定义。
@@ -55,10 +59,6 @@ public final class KeyActionManager {
     /** 显式配置为「无操作」：拦截按键但不执行任何功能 */
     private static final String ACTION_NONE = "NONE";
 
-    private static final int MIN_TEMP = 17;
-    private static final int MAX_TEMP = 27; // 凯酷设定温度上限 27℃（另有 LO/HI）
-    private static final int MIN_WIND = 0;
-    private static final int MAX_WIND = 8; // 凯酷风量 UI 上限 8
 
 
     /** 方向盘按键定义 */
@@ -238,7 +238,7 @@ public final class KeyActionManager {
     public KeyActionManager(YouthAccessibilityService service) {
         this.service = service;
         // 空调状态由核心服务轮询，提前启动避免首次按键时状态为空
-        VehicleBridge.get().ensureStarted(service);
+        VehicleController.get(service).ensureStarted(service);
     }
 
     /**
@@ -515,46 +515,48 @@ public final class KeyActionManager {
     }
 
     private void executeAc(String value) {
-        VehicleBridge bridge = VehicleBridge.get();
-        VehicleBridge.AcState state = bridge.getLastState();
+        VehicleController controller = VehicleController.get(service);
+        VehicleProfile profile = controller.profile();
+        VehicleStates.HvacState state = controller.lastHvacState();
         switch (value) {
             case "POWER": {
                 if (state == null || state.power < 0) {
-                    // 尚未拿到状态时先读取一次，再根据真实状态切换，避免永远只会打开
-                    bridge.requestState(service, (success, message, fresh) -> {
+                    controller.requestHvacState(service, (success, message, fresh) -> {
                         int target = success && fresh != null && fresh.power == 1 ? 0 : 1;
-                        sendAcValue("power", target);
+                        sendAcValue(SignalId.HVAC_POWER, target);
                     });
                 } else {
-                    sendAcValue("power", state.power == 1 ? 0 : 1);
+                    sendAcValue(SignalId.HVAC_POWER, state.power == 1 ? 0 : 1);
                 }
                 break;
             }
             case "TEMP_UP": {
-                int temp = state != null && state.temp >= MIN_TEMP ? state.temp : 26;
-                if (temp < MAX_TEMP) {
-                    sendAcValue("temp", temp + 1);
+                int temp = state != null && state.tempSet >= profile.hvacTempMinC
+                        ? state.tempSet : profile.hvacTempMaxC - 1;
+                if (temp < profile.hvacTempMaxC) {
+                    sendAcValue(SignalId.HVAC_TEMP_SET, temp + 1);
                 }
                 break;
             }
             case "TEMP_DOWN": {
-                int temp = state != null && state.temp >= MIN_TEMP ? state.temp : 26;
-                if (temp > MIN_TEMP) {
-                    sendAcValue("temp", temp - 1);
+                int temp = state != null && state.tempSet >= profile.hvacTempMinC
+                        ? state.tempSet : profile.hvacTempMaxC - 1;
+                if (temp > profile.hvacTempMinC) {
+                    sendAcValue(SignalId.HVAC_TEMP_SET, temp - 1);
                 }
                 break;
             }
             case "WIND_UP": {
-                int wind = state != null && state.wind >= MIN_WIND ? state.wind : 0;
-                if (wind < MAX_WIND) {
-                    sendAcValue("wind", wind + 1);
+                int wind = state != null && state.fanLevel >= 0 ? state.fanLevel : 0;
+                if (wind < profile.hvacFanMax) {
+                    sendAcValue(SignalId.HVAC_FAN_LEVEL, wind + 1);
                 }
                 break;
             }
             case "WIND_DOWN": {
-                int wind = state != null && state.wind >= MIN_WIND ? state.wind : 0;
-                if (wind > MIN_WIND) {
-                    sendAcValue("wind", wind - 1);
+                int wind = state != null && state.fanLevel >= 0 ? state.fanLevel : 0;
+                if (wind > 0) {
+                    sendAcValue(SignalId.HVAC_FAN_LEVEL, wind - 1);
                 }
                 break;
             }
@@ -563,12 +565,13 @@ public final class KeyActionManager {
         }
     }
 
-    private void sendAcValue(String key, int value) {
-        VehicleBridge.get().setValue(service, key, value, (success, message, state) -> {
-            if (!success) {
-                Log.w(TAG, "空调指令失败: " + key + "=" + value + ", " + message);
-            }
-        });
+    private void sendAcValue(SignalId signal, int value) {
+        VehicleController.get(service).setHvac(service, signal, value,
+                (success, message, state) -> {
+                    if (!success) {
+                        Log.w(TAG, "空调指令失败: " + signal.id + "=" + value + ", " + message);
+                    }
+                });
     }
 
     private void launchApp(String packageName) {

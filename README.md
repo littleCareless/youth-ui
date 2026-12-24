@@ -33,7 +33,7 @@
 
 ### 凯酷占位车辆层
 
-- 新增 `carcontrol/VehicleBridge.java` 作为唯一车辆信号入口，保留 UI 依赖的接口（空调/车辆/ADAS 快照、特性读写、门锁、后备箱、座椅等）；
+- 新增 `carcontrol/VehicleController.java` 作为唯一车辆信号入口，保留 UI 依赖的接口（空调/车辆/ADAS 快照、特性读写、门锁、后备箱、座椅等）；
 - 信号未接入时读取返回不可用（-1）、控制返回失败并提示“凯酷车辆信号尚未接入”，**绝不造假数据**；
 - 车辆状态改为燃油车语义：挡位（0=P 1=R 2=N 3=D）、油量百分比、剩余续航、四轮胎压、门锁；
 - 空调 UI 范围按凯酷调整：温度 17–27℃、风量 0–8 档；
@@ -78,6 +78,12 @@
 4. **M3 空调控制**：VHAL vendor 属性 TX 写入，逐项实车验证后开放，默认关闭，带节流与回读确认；
 5. **M4 联动**：与 kiaplay/QPlay 共存（桌面负责 Home，投屏应用负责 CarPlay/HiCar/CarLife），倒车/360 触发时桌面与悬浮层让位。
 
+## 架构（三层分离，面向现代/起亚多车型）
+
+协议层（车机通道与车型映射）/ 车控层（领域状态与控制语义）/ UI 层
+（只认领域信号与车型档案）严格分离，新增车型只加档案与映射，
+不改 UI。详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
 ## 项目结构
 
 ```
@@ -85,7 +91,10 @@ youth-ui/
 ├── app/                                   # 凯酷桌面（车机端）
 │   └── src/main/java/cn/youth996/ui/
 │       ├── core/                          # 桌面主界面、画中画、投屏接收、悬浮地图
-│       ├── carcontrol/                    # 凯酷车辆层（VehicleBridge 占位，待接 VHAL）
+│       ├── vehicle/api/                   # 领域词汇：SignalId / VehicleProfile / 状态快照
+│       ├── vehicle/control/               # 车控层：VehicleController（唯一车辆入口）
+│       ├── vehicle/protocol/              # 协议层：通道接口 + hk/ 现代起亚车型档案
+│       ├── cards/ input/                  # 控车卡片 / 方控（UI 层）
 │       ├── manager/                       # 卡片、音乐、天气、主题、通知监听
 │       ├── service/                       # 全局状态栏/任务栏、悬浮地图、投屏接收
 │       ├── settings/                      # 设置中心

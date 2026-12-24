@@ -14,9 +14,9 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import cn.youth996.ui.R;
-import cn.youth996.ui.carcontrol.CarCard;
-import cn.youth996.ui.carcontrol.CarCardChipAdapter;
-import cn.youth996.ui.carcontrol.CarCardStore;
+import cn.youth996.ui.cards.CarCard;
+import cn.youth996.ui.cards.CarCardChipAdapter;
+import cn.youth996.ui.cards.CarCardStore;
 
 /**
  * 快捷控制设置

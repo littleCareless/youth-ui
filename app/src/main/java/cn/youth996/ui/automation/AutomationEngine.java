@@ -23,19 +23,18 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import cn.youth996.ui.core.MainActivity;
-import cn.youth996.ui.carcontrol.VehicleBridge;
-import cn.youth996.ui.carcontrol.CarCard;
-import cn.youth996.ui.carcontrol.CarCardState;
-import cn.youth996.ui.carcontrol.CarCardStore;
+import cn.youth996.ui.vehicle.api.SignalId;
+import cn.youth996.ui.vehicle.api.VehicleStates;
+import cn.youth996.ui.vehicle.control.VehicleController;
 
 /**
  * 自动化执行引擎。
  *
  * 周期性读取任务条件，在「不满足 → 满足」的上升沿执行动作组。
- * 条件来源：
- * - feature：VehicleBridge.getFeature（车机特性值）
- * - vehicle：VehicleBridge.requestVehicleState（档位/油量/门锁/胎压等快照）
- * - adas：VehicleBridge.requestAdasState（LCC/智能领航状态）
+ * 条件来源（key 均为领域信号 id，与车型协议无关）：
+ * - feature：车控层单信号读取
+ * - vehicle：车控层行驶快照（档位/能量/门锁/胎压）
+ * - adas：车控层驾驶辅助快照
  */
 public final class AutomationEngine {
 
@@ -241,7 +240,7 @@ public final class AutomationEngine {
         final boolean fetchVehicle = needVehicle;
         final boolean fetchAdas = needAdas;
         if (fetchVehicle) {
-            VehicleBridge.get().requestVehicleState(context, (success, state) ->
+            VehicleController.get(context).requestDriveState(context, (success, state) ->
                     loadAdasState(task, fetchAdas, success ? state : null, callback));
         } else {
             loadAdasState(task, fetchAdas, null, callback);
@@ -249,18 +248,18 @@ public final class AutomationEngine {
     }
 
     private void loadAdasState(AutomationTask task, boolean needAdas,
-                               VehicleBridge.VehicleState vehicle, OutcomeCallback callback) {
+                               VehicleStates.DriveState vehicle, OutcomeCallback callback) {
         if (!needAdas) {
             evaluateAt(task, 0, new ArrayList<>(), vehicle, null, new EvalState(), callback);
             return;
         }
-        VehicleBridge.get().requestAdasState(context, (success, adas) ->
+        VehicleController.get(context).requestAdasState(context, (success, adas) ->
                 evaluateAt(task, 0, new ArrayList<>(), vehicle, success ? adas : null,
                         new EvalState(), callback));
     }
 
     private void evaluateAt(AutomationTask task, int index, List<Boolean> results,
-                            VehicleBridge.VehicleState state, VehicleBridge.AdasState adas,
+                            VehicleStates.DriveState state, VehicleStates.AdasState adas,
                             EvalState eval, OutcomeCallback callback) {
         if (index >= task.conditions.size()) {
             boolean matched = combine(task.logic, results);
@@ -285,38 +284,34 @@ public final class AutomationEngine {
             evaluateAt(task, index + 1, results, state, adas, eval, callback);
             return;
         }
-        VehicleBridge.get().getFeature(context, condition.key, (success, value, message) -> {
-            boolean matched;
-            if (success) {
-                matched = compare(value, condition.op, condition.value);
-            } else {
-                int cached = cachedFeatureValue(condition.key);
-                matched = cached >= 0 && compare(cached, condition.op, condition.value);
-            }
+        SignalId signal = SignalId.fromId(condition.key);
+        if (signal == null) {
+            eval.known = false;
+            results.add(false);
+            evaluateAt(task, index + 1, results, state, adas, eval, callback);
+            return;
+        }
+        VehicleController.get(context).readSignal(context, signal, (success, value, message) -> {
+            boolean matched = success && compare(value, condition.op, condition.value);
             results.add(matched);
             evaluateAt(task, index + 1, results, state, adas, eval, callback);
         });
     }
 
     /** ADAS 状态取值；无法判断时标记为未知 */
-    private int adasValue(VehicleBridge.AdasState state, String key, EvalState eval) {
+    private int adasValue(VehicleStates.AdasState state, String key, EvalState eval) {
         if (state == null) {
             eval.known = false;
             return -1;
         }
         if ("lcc".equals(key)) {
-            int value = state.lccActive();
+            int value = state.laneKeepingActive;
             if (value < 0) {
                 eval.known = false;
             }
             return value;
         }
         eval.known = false;
-        return -1;
-    }
-
-    /** 凯酷信号未接入时不可回读的开关特性恒为未知，不用本地缓存造假。 */
-    private int cachedFeatureValue(String key) {
         return -1;
     }
 
@@ -358,27 +353,31 @@ public final class AutomationEngine {
         }
     }
 
-    private int vehicleValue(VehicleBridge.VehicleState state, String key) {
+    private int vehicleValue(VehicleStates.DriveState state, String key) {
         if (state == null) {
             return -1;
         }
-        switch (key) {
-            case "gear":
+        SignalId signal = SignalId.fromId(key);
+        if (signal == null) {
+            return -1;
+        }
+        switch (signal) {
+            case GEAR:
                 return state.gear;
-            case "fuel":
-                return state.fuelPercent;
-            case "range":
-                return state.fuelRange;
-            case "lock":
-                return state.lock;
-            case "tpfl":
-                return state.tpFl;
-            case "tpfr":
-                return state.tpFr;
-            case "tprl":
-                return state.tpRl;
-            case "tprr":
-                return state.tpRr;
+            case ENERGY_PERCENT:
+                return state.energyPercent;
+            case ENERGY_RANGE_KM:
+                return state.energyRangeKm;
+            case DOOR_LOCK_ALL:
+                return state.doorLocked;
+            case TIRE_FL:
+                return state.tireFl;
+            case TIRE_FR:
+                return state.tireFr;
+            case TIRE_RL:
+                return state.tireRl;
+            case TIRE_RR:
+                return state.tireRr;
             default:
                 return -1;
         }
@@ -408,23 +407,27 @@ public final class AutomationEngine {
                 handler.postDelayed(() -> executeAction(task, index + 1, done),
                         Math.max(0, action.delayMs));
                 return;
-            case "feature":
-                VehicleBridge.get().setFeature(context, action.key, action.value,
+            case "feature": {
+                SignalId signal = SignalId.fromId(action.key);
+                if (signal == null) {
+                    executeAction(task, index + 1, done);
+                    return;
+                }
+                VehicleController.get(context).writeSignal(context, signal, action.value,
                         (success, message) -> executeAction(task, index + 1, done));
                 return;
+            }
             case "trunk":
-                VehicleBridge.get().controlTrunk(context, action.value == 1,
+                VehicleController.get(context).setTrunkOpen(context, action.value == 1,
                         (success, message) -> executeAction(task, index + 1, done));
                 return;
             case "windows":
-                // 全部车窗：1=全开 2=全关 4=半开 5=通风，四个车窗下发同一目标值
-                int code = action.value;
-                VehicleBridge.get().controlAllWindows(context,
-                        new int[]{code, code, code, code},
+                // 全部车窗：action.value 为开度百分比
+                VehicleController.get(context).setAllWindows(context, action.value,
                         (success, message) -> executeAction(task, index + 1, done));
                 return;
             case "lock":
-                VehicleBridge.get().setDoorLock(context, action.value == 1,
+                VehicleController.get(context).setDoorLocked(context, action.value == 1,
                         (success, message) -> executeAction(task, index + 1, done));
                 return;
             case "tts":

@@ -1,4 +1,4 @@
-package cn.youth996.ui.carcontrol;
+package cn.youth996.ui.input;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -6,6 +6,10 @@ import android.util.Log;
 import android.view.KeyEvent;
 
 import cn.youth996.ui.core.YouthAccessibilityService;
+import cn.youth996.ui.vehicle.api.SignalId;
+import cn.youth996.ui.vehicle.api.VehicleProfile;
+import cn.youth996.ui.vehicle.api.VehicleStates;
+import cn.youth996.ui.vehicle.control.VehicleController;
 
 /**
  * 方向盘方控。
@@ -14,8 +18,8 @@ import cn.youth996.ui.core.YouthAccessibilityService;
  *   - 空调方控：在原车空调界面下，音量±调节温度，上一首/下一首调节风量；
  *   - 360影像方控：在 360 全景界面下，方向盘按键切换前/后/左/右视角。
  *
- * 逻辑：读取车辆当前状态后按 ±1 相对调节，再通过 {@link VehicleBridge} 下发。
- * 凯酷原厂空调/360 应用包名待实车确认，确认前界面判断恒为 false，
+ * 逻辑：读取车辆当前状态后按 ±1 相对调节，再通过车控层下发。
+ * 原厂空调/360 应用包名来自车型档案，未声明时界面判断恒为 false，
  * 方控不拦截任何按键，保留原车默认行为。
  *
  * 只有在对应界面生效，其他界面不拦截按键，避免影响正常媒体控制。
@@ -28,14 +32,14 @@ public final class SteeringKeyAssistant {
     public static final String KEY_AC_MODE = "system_ac_keyhelper_mode";
     public static final String KEY_AVC_MODE = "system_avc_keyhelper_mode";
 
-    /** 凯酷原厂空调应用包名：待实车确认，空表示未确认（方控不生效） */
-    private static final String AC_PACKAGE = "";
+    private VehicleProfile profile() {
+        return VehicleController.get(service).profile();
+    }
 
-    /** 与桌面空调面板保持一致：温度 17-27，风量 0-8 */
-    private static final int MIN_TEMP = 17;
-    private static final int MAX_TEMP = 27;
-    private static final int MIN_WIND = 0;
-    private static final int MAX_WIND = 8;
+    private String factoryHvacPackage() {
+        String pkg = profile().factoryHvacPackage;
+        return pkg != null ? pkg : "";
+    }
 
     /** 尚未读到车辆状态时的调整基准（与桌面空调面板默认值一致） */
     private static final int DEFAULT_TEMP = 26;
@@ -151,87 +155,91 @@ public final class SteeringKeyAssistant {
     }
 
     private boolean isAirConditioningForeground() {
-        return !AC_PACKAGE.isEmpty() && AC_PACKAGE.equals(foregroundPackage);
+        String pkg = factoryHvacPackage();
+        return !pkg.isEmpty() && pkg.equals(foregroundPackage);
     }
 
     /** 空调界面判断：前台包名之外再查一次窗口列表，避免漏掉窗口状态事件 */
     private boolean isAcInterfaceVisible() {
+        String pkg = factoryHvacPackage();
         return isAirConditioningForeground()
-                || (!AC_PACKAGE.isEmpty() && service.isWindowVisible(AC_PACKAGE));
+                || (!pkg.isEmpty() && service.isWindowVisible(pkg));
     }
 
     // ==================== 空调方控 ====================
 
     /** 进入空调界面时同步一次真实状态，后续按键基于该状态做相对调节 */
     private void refreshAcState() {
-        VehicleBridge.get().requestState(service, (success, message, state) -> {
+        VehicleController.get(service).requestHvacState(service, (success, message, state) -> {
             if (success && state != null) {
                 applyAcState(state);
             }
         });
     }
 
-    private void applyAcState(VehicleBridge.AcState state) {
+    private void applyAcState(VehicleStates.HvacState state) {
         if (state == null) {
             return;
         }
-        if (state.temp >= MIN_TEMP && state.temp <= MAX_TEMP) {
-            cachedTemp = state.temp;
+        VehicleProfile profile = profile();
+        if (state.tempSet >= profile.hvacTempMinC && state.tempSet <= profile.hvacTempMaxC) {
+            cachedTemp = state.tempSet;
         }
-        if (state.wind >= MIN_WIND && state.wind <= MAX_WIND) {
-            cachedWind = state.wind;
+        if (state.fanLevel >= 0 && state.fanLevel <= profile.hvacFanMax) {
+            cachedWind = state.fanLevel;
         }
     }
 
     private void performAcCommand(int command) {
         // 优先使用核心服务最近一次轮询到的状态（桌面/全局栏会持续刷新）
-        applyAcState(VehicleBridge.get().getLastState());
-        if (cachedTemp < MIN_TEMP) {
-            cachedTemp = DEFAULT_TEMP;
+        applyAcState(VehicleController.get(service).lastHvacState());
+        VehicleProfile profile = profile();
+        if (cachedTemp < profile.hvacTempMinC) {
+            cachedTemp = Math.min(DEFAULT_TEMP, profile.hvacTempMaxC);
         }
-        if (cachedWind < MIN_WIND) {
+        if (cachedWind < 0) {
             cachedWind = DEFAULT_WIND;
         }
 
         switch (command) {
             case ACTION_TEMP_UP: {
-                if (cachedTemp >= MAX_TEMP) {
+                if (cachedTemp >= profile.hvacTempMaxC) {
                     Log.i(TAG, "空调方控: 已达到最高温度 " + cachedTemp);
                     return;
                 }
                 int target = cachedTemp + 1;
                 cachedTemp = target;
-                sendAcValue("temp", target);
+                sendAcValue(SignalId.HVAC_TEMP_SET, target);
                 break;
             }
             case ACTION_TEMP_DOWN: {
-                if (cachedTemp <= MIN_TEMP) {
+                if (cachedTemp <= profile.hvacTempMinC) {
                     Log.i(TAG, "空调方控: 已达到最低温度 " + cachedTemp);
                     return;
                 }
                 int target = cachedTemp - 1;
                 cachedTemp = target;
-                sendAcValue("temp", target);
+                sendAcValue(SignalId.HVAC_TEMP_SET, target);
                 break;
             }
             case ACTION_MEDIA_NEXT: {
-                if (cachedWind >= MAX_WIND) {
+                if (cachedWind >= profile.hvacFanMax) {
                     Log.i(TAG, "空调方控: 已达到最大风量 " + cachedWind);
                     return;
                 }
                 int target = cachedWind + 1;
                 cachedWind = target;
-                sendAcValue("wind", target);
+                sendAcValue(SignalId.HVAC_FAN_LEVEL, target);
                 break;
             }
             case ACTION_MEDIA_PREVIOUS: {
-                if (cachedWind <= MIN_WIND) {
+                if (cachedWind <= 0) {
                     Log.i(TAG, "空调方控: 已达到最小风量 " + cachedWind);
                     return;
                 }
                 int target = cachedWind - 1;
                 cachedWind = target;
-                sendAcValue("wind", target);
+                sendAcValue(SignalId.HVAC_FAN_LEVEL, target);
                 break;
             }
             default:
@@ -239,11 +247,11 @@ public final class SteeringKeyAssistant {
         }
     }
 
-    private void sendAcValue(String key, int value) {
-        Log.i(TAG, "空调方控: " + key + "=" + value);
-        VehicleBridge.get().setValue(service, key, value, (success, message, state) -> {
+    private void sendAcValue(SignalId signal, int value) {
+        Log.i(TAG, "空调方控: " + signal.id + "=" + value);
+        VehicleController.get(service).setHvac(service, signal, value, (success, message, state) -> {
             if (!success) {
-                Log.w(TAG, "空调方控下发失败: " + key + "=" + value + ", " + message);
+                Log.w(TAG, "空调方控下发失败: " + signal.id + "=" + value + ", " + message);
                 // 下发失败时回读真实状态，撤销本地乐观值
                 refreshAcState();
                 return;
@@ -257,8 +265,7 @@ public final class SteeringKeyAssistant {
     // ==================== 360 全景影像方控 ====================
 
     /**
-     * 360 影像方控：凯酷原厂 360 应用的包名/控件待实车确认，
-     * 确认前不接管按键（原上游按比亚迪 360 控件 ID 点击的逻辑已移除）。
+     * 360 影像方控：原厂 360 应用的包名/控件待各车型实车确认，确认前不接管按键。
      */
     private boolean performAvcCommand(int command) {
         return false;

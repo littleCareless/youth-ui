@@ -4,7 +4,7 @@
  * Modified from youth-ui (Copyright the youth-ui authors), licensed under
  * the Apache License, Version 2.0. See the LICENSE file in the project root.
  */
-package cn.youth996.ui.carcontrol;
+package cn.youth996.ui.vehicle.control;
 
 import android.content.Context;
 

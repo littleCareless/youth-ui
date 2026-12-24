@@ -27,7 +27,8 @@ import java.util.List;
 import java.util.Locale;
 
 import cn.youth996.ui.R;
-import cn.youth996.ui.carcontrol.VehicleBridge;
+import cn.youth996.ui.vehicle.api.SignalId;
+import cn.youth996.ui.vehicle.control.VehicleController;
 import cn.youth996.ui.manager.ThemeManager;
 import cn.youth996.ui.manager.WeatherManager;
 
@@ -372,43 +373,43 @@ public final class StatusBarExtraViews {
         if (context == null) {
             return;
         }
-        List<String> names = new ArrayList<>();
+        List<SignalId> names = new ArrayList<>();
         if (isEnabled(context, "temp_out")) {
-            names.add("AC_TEMP_OUT");
+            names.add(SignalId.HVAC_TEMP_OUTSIDE);
         }
         if (isEnabled(context, "temp_ac")) {
-            names.add("AC_TEMP_MAIN");
+            names.add(SignalId.HVAC_TEMP_SET);
         }
         if (isEnabled(context, "pm25")) {
-            names.add("PM2P5_VALUE_IN");
-            names.add("PM2P5_VALUE_OUT");
+            names.add(SignalId.PM25_IN);
+            names.add(SignalId.PM25_OUT);
         }
         if (names.isEmpty()) {
             return;
         }
-        // 统一走 VehicleBridge 批量读取，信号未接入时返回不可用
+        // 统一走车控层批量读取，信号未接入时返回不可用
         final Context appContext = context.getApplicationContext();
-        VehicleBridge.get().getFeatures(appContext, names.toArray(new String[0]),
+        VehicleController.get(appContext).readSignals(appContext, names.toArray(new SignalId[0]),
                 (success, values) -> {
                     if (!success || values == null) {
                         return;
                     }
-                    tempOut = valueOr(values, "AC_TEMP_OUT");
-                    tempAc = valueOr(values, "AC_TEMP_MAIN");
-                    pm25In = valueOr(values, "PM2P5_VALUE_IN");
-                    pm25Out = valueOr(values, "PM2P5_VALUE_OUT");
+                    tempOut = valueOr(values, SignalId.HVAC_TEMP_OUTSIDE);
+                    tempAc = valueOr(values, SignalId.HVAC_TEMP_SET);
+                    pm25In = valueOr(values, SignalId.PM25_IN);
+                    pm25Out = valueOr(values, SignalId.PM25_OUT);
                     applyValues();
                 });
     }
 
-    private static int valueOr(java.util.Map<String, Integer> values, String name) {
+    private static int valueOr(java.util.Map<SignalId, Integer> values, SignalId name) {
         Integer value = values.get(name);
         return value == null ? -1 : value;
     }
 
     // ==================== 灯光状态 ====================
 
-    /** 只对已开启的灯光组件读特性，转向灯语义待凯酷信号确认后对齐 */
+    /** 只对已开启的灯光组件读领域信号（原始枚举换算在协议层） */
     private static void requestLightValues() {
         Context context = null;
         for (WeakReference<View> reference : ROOTS) {
@@ -421,57 +422,39 @@ public final class StatusBarExtraViews {
         if (context == null) {
             return;
         }
-        List<String> names = new ArrayList<>();
+        List<SignalId> names = new ArrayList<>();
         if (isEnabled(context, "headlight")) {
-            names.add("LIGHT_LOW_BEAM_LIGHT");
+            names.add(SignalId.LIGHT_LOW_BEAM);
         }
         if (isEnabled(context, "high_beam")) {
-            names.add("LIGHT_HIGH_BEAM_LIGHT");
+            names.add(SignalId.LIGHT_HIGH_BEAM);
         }
         if (isEnabled(context, "daytime_light")) {
-            // 日行灯点亮状态用 AUTO_STATE（1=点亮，2=熄灭），左右灯的 STATE 开大灯后会变 2，不能用于判断
-            names.add("LIGHT_DAY_RUNNING_LIGHT_AUTO_STATE");
+            names.add(SignalId.LIGHT_DRL);
         }
         if (isEnabled(context, "turn_light")) {
-            names.add("LIGHT_TURN_SIGNAL_LIGHT");
+            names.add(SignalId.LIGHT_TURN);
         }
         if (isEnabled(context, "fog_light")) {
-            names.add("LIGHT_FRONT_FOG_LIGHT");
-            names.add("LIGHT_REAR_FOG_LIGHT");
-            names.add("LIGHT_REAR_FOG_LAMPS");
+            names.add(SignalId.LIGHT_FOG_FRONT);
+            names.add(SignalId.LIGHT_FOG_REAR);
         }
         if (names.isEmpty()) {
             return;
         }
-        VehicleBridge.get().getFeatures(context.getApplicationContext(),
-                names.toArray(new String[0]),
+        VehicleController.get(context).readSignals(context.getApplicationContext(),
+                names.toArray(new SignalId[0]),
                 (success, values) -> {
                     if (!success || values == null) {
                         return;
                     }
-                    headlight = valueOr(values, "LIGHT_LOW_BEAM_LIGHT");
-                    highBeam = valueOr(values, "LIGHT_HIGH_BEAM_LIGHT");
-                    // 日行灯：AUTO_STATE 为 1 表示真实点亮，2 表示熄灭
-                    int drlAuto = valueOr(values, "LIGHT_DAY_RUNNING_LIGHT_AUTO_STATE");
-                    int newDaytime = drlAuto == 1 ? 1 : 0;
-                    int newTurn = valueOr(values, "LIGHT_TURN_SIGNAL_LIGHT");
-                    if (newDaytime != daytimeLight || newTurn != turnLight) {
-                        android.util.Log.i("StatusBarLights",
-                                "日行灯(auto)=" + drlAuto + " 转向(raw)=" + newTurn);
-                    }
-                    daytimeLight = newDaytime;
-                    turnLight = newTurn;
-                    // 雾灯：前雾灯 / 后雾灯 / 后雾灯模组任一为 1 视为点亮
-                    int newFrontFog = valueOr(values, "LIGHT_FRONT_FOG_LIGHT");
-                    int newRearFog = valueOr(values, "LIGHT_REAR_FOG_LIGHT");
-                    int newFogLamps = valueOr(values, "LIGHT_REAR_FOG_LAMPS");
-                    int newFog = (newFrontFog == 1 || newRearFog == 1 || newFogLamps == 1) ? 1 : 0;
-                    if (newFog != fogLight) {
-                        android.util.Log.i("StatusBarLights",
-                                "前雾灯=" + newFrontFog + " 后雾灯=" + newRearFog
-                                        + " 后雾灯模组=" + newFogLamps);
-                    }
-                    fogLight = newFog;
+                    headlight = valueOr(values, SignalId.LIGHT_LOW_BEAM);
+                    highBeam = valueOr(values, SignalId.LIGHT_HIGH_BEAM);
+                    daytimeLight = valueOr(values, SignalId.LIGHT_DRL);
+                    turnLight = valueOr(values, SignalId.LIGHT_TURN);
+                    int frontFog = valueOr(values, SignalId.LIGHT_FOG_FRONT);
+                    int rearFog = valueOr(values, SignalId.LIGHT_FOG_REAR);
+                    fogLight = (frontFog == 1 || rearFog == 1) ? 1 : 0;
                     applyValues();
                 });
     }
@@ -541,9 +524,9 @@ public final class StatusBarExtraViews {
         if (turnView == null) {
             return;
         }
-        // 转向灯按位掩码解析：bit1=左转、bit2=右转，两位同时置位即双闪
-        boolean left = (turnLight & 2) != 0;
-        boolean right = (turnLight & 4) != 0;
+        // 转向灯领域值：1=左 2=右 3=双闪
+        boolean left = turnLight == 1 || turnLight == 3;
+        boolean right = turnLight == 2 || turnLight == 3;
         int res = R.drawable.ic_sb_turn_hazard;
         if (left && !right) {
             res = R.drawable.ic_sb_turn_left;

@@ -1,4 +1,4 @@
-package cn.youth996.ui.carcontrol;
+package cn.youth996.ui.cards;
 
 import android.content.Context;
 import android.content.Intent;
@@ -8,10 +8,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import cn.youth996.ui.vehicle.api.SignalId;
+
 /**
  * 桌面控车卡片清单与设置存储
  *
- * 卡片清单只保留凯酷相关项（空调 / 座椅 / 门锁 / 后备箱），
+ * 卡片绑定领域信号，车型是否支持由档案决定；不支持的卡片在设置中仍可管理、执行时明确失败。
  * 设置沿用现有 cards_settings，通过广播通知桌面实时刷新。
  */
 public final class CarCardStore {
@@ -207,45 +209,35 @@ public final class CarCardStore {
 
     private static List<CarCard> buildCards() {
         List<CarCard> list = new ArrayList<>();
-        // 门锁 / 后备箱（控制类默认不开放，信号接入并实车验证后再启用）
         list.add(new CarCard("door_lock", "主驾锁", "car_lock2.png",
-                CarCard.Action.DOOR_LOCK, "OTA_LF_DOOR_LOCK", null, -1, null)
+                CarCard.Kind.DOOR_LOCK, SignalId.DOOR_LOCK_ALL)
                 .onIcon("car_lock1.png"));
         list.add(new CarCard("trunk", "后备箱", "control_trunck1.png",
-                CarCard.Action.TRUNK, "BODYWORK_LUGGAGE_DOOR", null, -1, null)
+                CarCard.Kind.TRUNK, SignalId.TRUNK_OPEN)
                 .onIcon("control_trunck0.png"));
-        // 空调（凯酷 VHAL 可读可控，接入顺序见 VehicleBridge）
         list.add(new CarCard("ac_power", "空调开关", "control_ac_power0.png",
-                CarCard.Action.TOGGLE_BOOL, "AC_POWER_STATE", "AC_POWER_STATE_SET", 1024, null)
+                CarCard.Kind.TOGGLE, SignalId.HVAC_POWER)
                 .onIcon("control_ac_power1.png"));
         list.add(new CarCard("ac_compressor", "空调A/C", "control_ac_ac0.png",
-                CarCard.Action.TOGGLE_BOOL, "AC_COMPRESSOR_MODE",
-                "AC_COMPRESSOR_MODE_SET", 1024, null)
+                CarCard.Kind.TOGGLE, SignalId.HVAC_COMPRESSOR)
                 .onIcon("control_ac_ac1.png"));
         list.add(new CarCard("ac_cycle", "内循环", "control_ac_cycle0.png",
-                CarCard.Action.TOGGLE_BOOL, "AC_CYCLE_MODE", "AC_CYCLE_MODE_SET", 1024, null)
+                CarCard.Kind.TOGGLE, SignalId.HVAC_CYCLE_INNER)
                 .onIcon("control_ac_cycle1.png"));
         list.add(new CarCard("ac_defrost_front", "前除霜", "control_ac_qcs0.png",
-                CarCard.Action.TOGGLE_BOOL, "AC_DEFROST_FRONT_STATE",
-                "AC_DEFROST_FRONT_STATE_SET", 1024, null)
+                CarCard.Kind.TOGGLE, SignalId.HVAC_DEFROST_FRONT)
                 .onIcon("control_ac_qcs1.png"));
         list.add(new CarCard("ac_defrost_rear", "后除霜", "control_ac_hcs0.png",
-                CarCard.Action.TOGGLE_BOOL, "AC_DEFROST_REAR_STATE",
-                "AC_DEFROST_REAR_STATE_SET", 1024, null)
+                CarCard.Kind.TOGGLE, SignalId.HVAC_DEFROST_REAR)
                 .onIcon("control_ac_hcs1.png"));
-        // 座椅加热 / 通风（凯酷 VHAL 有对应属性）
         list.add(new CarCard("seat_vent_driver", "主驾通风", "control_seat_vent1.png",
-                CarCard.Action.TOGGLE_LEVEL, "SET_DRIVER_SEAT_VENTILATING_STATE",
-                "SET_DRIVER_SEAT_VENTILATING_STATE_SET", 1024, new int[]{2, 1}));
+                CarCard.Kind.LEVEL, SignalId.SEAT_VENT_DRIVER));
         list.add(new CarCard("seat_heat_driver", "主驾加热", "control_seat_vent2.png",
-                CarCard.Action.TOGGLE_LEVEL, "SET_DRIVER_SEAT_HEATING_STATE",
-                "SET_DRIVER_SEAT_HEATING_STATE_SET", 1024, new int[]{2, 1}));
+                CarCard.Kind.LEVEL, SignalId.SEAT_HEAT_DRIVER));
         list.add(new CarCard("seat_vent_passenger", "副驾通风", "control_seat_vent3.png",
-                CarCard.Action.TOGGLE_LEVEL, "SET_PASSENGER_SEAT_VENTILATING_STATE",
-                "SET_PASSENGER_SEAT_VENTILATING_STATE_SET", 1024, new int[]{2, 1}));
+                CarCard.Kind.LEVEL, SignalId.SEAT_VENT_PASSENGER));
         list.add(new CarCard("seat_heat_passenger", "副驾加热", "control_seat_vent3.png",
-                CarCard.Action.TOGGLE_LEVEL, "SET_PASSENGER_SEAT_HEATING_STATE",
-                "SET_PASSENGER_SEAT_HEATING_STATE_SET", 1024, new int[]{2, 1}));
+                CarCard.Kind.LEVEL, SignalId.SEAT_HEAT_PASSENGER));
         return list;
     }
 }

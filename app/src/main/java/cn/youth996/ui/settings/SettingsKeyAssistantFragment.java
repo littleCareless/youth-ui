@@ -34,8 +34,8 @@ import java.util.Set;
 import cn.youth996.ui.R;
 import cn.youth996.ui.automation.AutomationEngine;
 import cn.youth996.ui.automation.TtsSettings;
-import cn.youth996.ui.carcontrol.KeyActionManager;
-import cn.youth996.ui.carcontrol.SteeringKeyAssistant;
+import cn.youth996.ui.input.KeyActionManager;
+import cn.youth996.ui.input.SteeringKeyAssistant;
 
 /**
  * 按键助手：方向盘按键自定义 + 方控模式开关。

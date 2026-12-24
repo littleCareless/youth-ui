@@ -6,11 +6,16 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import cn.youth996.ui.vehicle.api.SignalId;
+import cn.youth996.ui.vehicle.api.VehicleProfile;
+import cn.youth996.ui.vehicle.protocol.ProfileRegistry;
+
 /**
  * 自动化可用的触发条件与动作目录。
  *
- * 条件/动作的车辆特性名来自现有控车实现（CarCardStore / VehicleBridge），
- * 信号未接入时条件恒为未知、动作返回失败，不造假。
+ * 车辆条件/动作的 key 是领域信号 id（SignalId.id），与车型协议无关；
+ * 温度/风速/座椅档位选项按当前车型档案生成。信号未接入时条件恒为
+ * 未知、动作返回失败，不造假。
  */
 public final class AutomationCatalog {
 
@@ -18,7 +23,7 @@ public final class AutomationCatalog {
     public static final String SOURCE_BOOT = "boot";
     public static final String SOURCE_FEATURE = "feature";
     public static final String SOURCE_VEHICLE = "vehicle";
-    /** ADAS 状态（凯酷信号待确认） */
+    /** ADAS 状态（信号待各车型确认） */
     public static final String SOURCE_ADAS = "adas";
 
     public static final String OP_EQ = "EQ";
@@ -78,8 +83,21 @@ public final class AutomationCatalog {
 
     private static final String[] ON_OFF = {"关闭", "开启"};
     private static final int[] ON_OFF_VALUES = {0, 1};
-    private static final String[] LEVEL_OPTIONS = {"关闭", "一档", "二档", "三档"};
-    private static final int[] LEVEL_VALUES = {0, 1, 2, 3};
+    private static String[] levelLabels(VehicleProfile profile) {
+        String[] all = {"关闭", "一档", "二档", "三档", "四档"};
+        int count = Math.min(all.length, profile.seatLevelMax + 1);
+        String[] labels = new String[count];
+        System.arraycopy(all, 0, labels, 0, count);
+        return labels;
+    }
+
+    private static int[] levelValues(VehicleProfile profile) {
+        int[] values = new int[profile.seatLevelMax + 1];
+        for (int i = 0; i < values.length; i++) {
+            values[i] = i;
+        }
+        return values;
+    }
     /** 车门 / 安全带 / 车道线识别状态 */
     private static final String[] OPEN_CLOSED = {"关闭", "打开"};
     private static final int[] OPEN_CLOSED_VALUES = {0, 1};
@@ -87,68 +105,118 @@ public final class AutomationCatalog {
     private static final int[] BELT_VALUES = {0, 1};
     private static final String[] LINE_LABELS = {"未识别", "已识别"};
     private static final int[] LINE_VALUES = {0, 1};
-    /** 空调温度 17-27℃（凯酷设定范围） */
-    private static final String[] TEMP_LABELS = buildTempLabels();
-    private static final int[] TEMP_VALUES = buildTempValues();
-    /** 空调风速 0-8 档（凯酷 UI 上限） */
-    private static final String[] WIND_LEVEL_LABELS =
-            {"关闭", "1档", "2档", "3档", "4档", "5档", "6档", "7档", "8档"};
-    private static final int[] WIND_LEVEL_VALUES = {0, 1, 2, 3, 4, 5, 6, 7, 8};
-    /** 空调风向 1-7（与车机导航栏一致） */
-    private static final String[] WIND_MODE_LABELS =
+    private static String[] tempLabels(VehicleProfile profile) {
+        int count = profile.hvacTempMaxC - profile.hvacTempMinC + 1;
+        String[] labels = new String[count];
+        for (int i = 0; i < count; i++) {
+            labels[i] = (profile.hvacTempMinC + i) + "℃";
+        }
+        return labels;
+    }
+
+    private static int[] tempValues(VehicleProfile profile) {
+        int count = profile.hvacTempMaxC - profile.hvacTempMinC + 1;
+        int[] values = new int[count];
+        for (int i = 0; i < count; i++) {
+            values[i] = profile.hvacTempMinC + i;
+        }
+        return values;
+    }
+
+    private static String[] windLabels(VehicleProfile profile) {
+        String[] labels = new String[profile.hvacFanMax + 1];
+        labels[0] = "关闭";
+        for (int i = 1; i < labels.length; i++) {
+            labels[i] = i + "档";
+        }
+        return labels;
+    }
+
+    private static int[] windValues(VehicleProfile profile) {
+        int[] values = new int[profile.hvacFanMax + 1];
+        for (int i = 0; i < values.length; i++) {
+            values[i] = i;
+        }
+        return values;
+    }
+
+    private static final String[] WIND_MODE_LABELS_ALL =
             {"吹脸", "脸+脚", "吹脚", "脚+玻璃", "吹玻璃", "脸+脚+玻璃", "脸+玻璃"};
-    private static final int[] WIND_MODE_VALUES = {1, 2, 3, 4, 5, 6, 7};
 
-    private static final List<Feature> CONDITIONS;
-    private static final List<ActionDef> ACTIONS;
+    private static String[] windModeLabels(VehicleProfile profile) {
+        int count = Math.min(WIND_MODE_LABELS_ALL.length, profile.hvacAirModeCount);
+        String[] labels = new String[count];
+        System.arraycopy(WIND_MODE_LABELS_ALL, 0, labels, 0, count);
+        return labels;
+    }
 
-    static {
+    private static int[] windModeValues(VehicleProfile profile) {
+        int count = Math.min(WIND_MODE_LABELS_ALL.length, profile.hvacAirModeCount);
+        int[] values = new int[count];
+        for (int i = 0; i < count; i++) {
+            values[i] = i;
+        }
+        return values;
+    }
+
+    private static VehicleProfile profile() {
+        return ProfileRegistry.detectProfile(null);
+    }
+
+    private static List<Feature> buildConditions() {
+        VehicleProfile profile = profile();
+        String[] levelLabels = levelLabels(profile);
+        int[] levelValues = levelValues(profile);
         List<Feature> conditions = new ArrayList<>();
         conditions.add(new Feature(SOURCE_BOOT, "boot_completed", "开机启动", null, null));
         // 空调 / 灯光
-        conditions.add(feature("AC_POWER_STATE", "空调开关", ON_OFF, ON_OFF_VALUES));
-        conditions.add(feature("AC_DEFROST_FRONT_STATE", "前除霜", ON_OFF, ON_OFF_VALUES));
-        conditions.add(feature("AC_DEFROST_REAR_STATE", "后除霜", ON_OFF, ON_OFF_VALUES));
-        conditions.add(feature("AC_TEMP_MAIN", "空调温度", null, null));
-        conditions.add(feature("AC_TEMP_OUT", "车外温度", null, null));
-        conditions.add(feature("AC_COMPRESSOR_MODE", "A/C模式", ON_OFF, ON_OFF_VALUES));
-        conditions.add(feature("AC_CYCLE_MODE", "内循环", ON_OFF, ON_OFF_VALUES));
-        conditions.add(feature("LIGHT_LEFT_TURN_SIGNAL_LIGHT", "左转向灯", ON_OFF, ON_OFF_VALUES));
-        conditions.add(feature("LIGHT_RIGHT_TURN_SIGNAL_LIGHT", "右转向灯", ON_OFF, ON_OFF_VALUES));
-        conditions.add(feature("LIGHT_HIGH_BEAM_LIGHT", "远光灯", ON_OFF, ON_OFF_VALUES));
-        conditions.add(feature("LIGHT_LOW_BEAM_LIGHT", "近光灯", ON_OFF, ON_OFF_VALUES));
+        conditions.add(feature(SignalId.HVAC_POWER.id, "空调开关", ON_OFF, ON_OFF_VALUES));
+        conditions.add(feature(SignalId.HVAC_DEFROST_FRONT.id, "前除霜", ON_OFF, ON_OFF_VALUES));
+        conditions.add(feature(SignalId.HVAC_DEFROST_REAR.id, "后除霜", ON_OFF, ON_OFF_VALUES));
+        conditions.add(feature(SignalId.HVAC_TEMP_SET.id, "空调温度", null, null));
+        conditions.add(feature(SignalId.HVAC_TEMP_OUTSIDE.id, "车外温度", null, null));
+        conditions.add(feature(SignalId.HVAC_COMPRESSOR.id, "A/C模式", ON_OFF, ON_OFF_VALUES));
+        conditions.add(feature(SignalId.HVAC_CYCLE_INNER.id, "内循环", ON_OFF, ON_OFF_VALUES));
+        conditions.add(feature(SignalId.LIGHT_TURN_LEFT.id, "左转向灯", ON_OFF, ON_OFF_VALUES));
+        conditions.add(feature(SignalId.LIGHT_TURN_RIGHT.id, "右转向灯", ON_OFF, ON_OFF_VALUES));
+        conditions.add(feature(SignalId.LIGHT_HIGH_BEAM.id, "远光灯", ON_OFF, ON_OFF_VALUES));
+        conditions.add(feature(SignalId.LIGHT_LOW_BEAM.id, "近光灯", ON_OFF, ON_OFF_VALUES));
         // ADAS：LCC/智能领航状态（TJA/ICA 激活或车道保持转向控制中视为激活）
         conditions.add(new Feature(SOURCE_ADAS, "lcc", "LCC 状态",
                 new String[]{"退出", "激活"}, new int[]{0, 1}));
         // ADAS 其它行车信号（模块 1038，可直接按特性名读取）
         // 门窗
-        conditions.add(feature("OTA_LF_DOOR_LOCK", "主驾锁",
+        conditions.add(feature(SignalId.DOOR_LOCK_DRIVER.id, "主驾锁",
                 new String[]{"已解锁", "已上锁"}, new int[]{0, 1}));
-        conditions.add(feature("BODYWORK_LUGGAGE_DOOR", "后备箱",
-                new String[]{"关闭", "打开"}, new int[]{0, 2}));
+        conditions.add(feature(SignalId.TRUNK_OPEN.id, "后备箱",
+                new String[]{"关闭", "打开"}, new int[]{0, 1}));
         // 座椅
-        conditions.add(feature("SET_DRIVER_SEAT_VENTILATING_STATE", "主驾座椅通风",
-                LEVEL_OPTIONS, LEVEL_VALUES));
-        conditions.add(feature("SET_PASSENGER_SEAT_VENTILATING_STATE", "副驾座椅通风",
-                LEVEL_OPTIONS, LEVEL_VALUES));
-        conditions.add(feature("SET_DRIVER_SEAT_HEATING_STATE", "主驾座椅加热",
-                LEVEL_OPTIONS, LEVEL_VALUES));
-        conditions.add(feature("SET_PASSENGER_SEAT_HEATING_STATE", "副驾座椅加热",
-                LEVEL_OPTIONS, LEVEL_VALUES));
+        conditions.add(feature(SignalId.SEAT_VENT_DRIVER.id, "主驾座椅通风",
+                levelLabels, levelValues));
+        conditions.add(feature(SignalId.SEAT_VENT_PASSENGER.id, "副驾座椅通风",
+                levelLabels, levelValues));
+        conditions.add(feature(SignalId.SEAT_HEAT_DRIVER.id, "主驾座椅加热",
+                levelLabels, levelValues));
+        conditions.add(feature(SignalId.SEAT_HEAT_PASSENGER.id, "副驾座椅加热",
+                levelLabels, levelValues));
         // 车辆状态
-        conditions.add(vehicle("gear", "档位",
+        conditions.add(vehicle(SignalId.GEAR.id, "档位",
                 new String[]{"P档", "R档", "N档", "D档"}, new int[]{0, 1, 2, 3}));
-        conditions.add(vehicle("fuel", "油量百分比", null, null));
-        conditions.add(vehicle("range", "剩余续航", null, null));
-        conditions.add(vehicle("lock", "门锁",
+        conditions.add(vehicle(SignalId.ENERGY_PERCENT.id, "能量百分比", null, null));
+        conditions.add(vehicle(SignalId.ENERGY_RANGE_KM.id, "剩余续航", null, null));
+        conditions.add(vehicle(SignalId.DOOR_LOCK_ALL.id, "门锁",
                 new String[]{"已解锁", "已上锁"}, new int[]{0, 1}));
-        conditions.add(vehicle("tpfl", "左前胎压", null, null));
-        conditions.add(vehicle("tpfr", "右前胎压", null, null));
-        conditions.add(vehicle("tprl", "左后胎压", null, null));
-        conditions.add(vehicle("tprr", "右后胎压", null, null));
-        // 其它车辆信号
-        CONDITIONS = Collections.unmodifiableList(conditions);
+        conditions.add(vehicle(SignalId.TIRE_FL.id, "左前胎压", null, null));
+        conditions.add(vehicle(SignalId.TIRE_FR.id, "右前胎压", null, null));
+        conditions.add(vehicle(SignalId.TIRE_RL.id, "左后胎压", null, null));
+        conditions.add(vehicle(SignalId.TIRE_RR.id, "右后胎压", null, null));
+        return Collections.unmodifiableList(conditions);
+    }
 
+    private static List<ActionDef> buildActions() {
+        VehicleProfile profile = profile();
+        String[] levelLabels = levelLabels(profile);
+        int[] levelValues = levelValues(profile);
         List<ActionDef> actions = new ArrayList<>();
         // 通用动作
         actions.add(new ActionDef("app", "", "操作APP", null, null, "选择应用"));
@@ -159,25 +227,25 @@ public final class AutomationCatalog {
                 new String[]{"播放/暂停", "下一首", "上一首"}, new int[]{0, 1, 2}, null));
         actions.add(new ActionDef("volume", "", "调整音量", null, null, "音量 0-100"));
         // 车辆动作
-        actions.add(action("AC_POWER_STATE_SET", "开关空调", ON_OFF, ON_OFF_VALUES));
-        actions.add(action("AC_DEFROST_FRONT_STATE_SET", "前除霜", ON_OFF, ON_OFF_VALUES));
-        actions.add(action("AC_DEFROST_REAR_STATE_SET", "后除霜", ON_OFF, ON_OFF_VALUES));
-        actions.add(action("AC_COMPRESSOR_MODE_SET", "A/C模式", ON_OFF, ON_OFF_VALUES));
-        actions.add(action("AC_CYCLE_MODE_SET", "内循环", ON_OFF, ON_OFF_VALUES));
-        actions.add(action("AC_TEMP_MAIN_SET", "空调温度", TEMP_LABELS, TEMP_VALUES));
-        actions.add(action("AC_WIND_LEVEL_SET", "空调风速",
-                WIND_LEVEL_LABELS, WIND_LEVEL_VALUES));
-        actions.add(action("AC_WIND_MODE_SET", "空调风向",
-                WIND_MODE_LABELS, WIND_MODE_VALUES));
-        actions.add(action("SET_DRIVER_SEAT_VENTILATING_STATE_SET", "主驾座椅通风", LEVEL_OPTIONS, LEVEL_VALUES));
-        actions.add(action("SET_PASSENGER_SEAT_VENTILATING_STATE_SET", "副驾座椅通风", LEVEL_OPTIONS, LEVEL_VALUES));
-        actions.add(action("SET_DRIVER_SEAT_HEATING_STATE_SET", "主驾座椅加热", LEVEL_OPTIONS, LEVEL_VALUES));
-        actions.add(action("SET_PASSENGER_SEAT_HEATING_STATE_SET", "副驾座椅加热", LEVEL_OPTIONS, LEVEL_VALUES));
+        actions.add(action(SignalId.HVAC_POWER.id, "开关空调", ON_OFF, ON_OFF_VALUES));
+        actions.add(action(SignalId.HVAC_DEFROST_FRONT.id, "前除霜", ON_OFF, ON_OFF_VALUES));
+        actions.add(action(SignalId.HVAC_DEFROST_REAR.id, "后除霜", ON_OFF, ON_OFF_VALUES));
+        actions.add(action(SignalId.HVAC_COMPRESSOR.id, "A/C模式", ON_OFF, ON_OFF_VALUES));
+        actions.add(action(SignalId.HVAC_CYCLE_INNER.id, "内循环", ON_OFF, ON_OFF_VALUES));
+        actions.add(action(SignalId.HVAC_TEMP_SET.id, "空调温度", tempLabels(profile), tempValues(profile)));
+        actions.add(action(SignalId.HVAC_FAN_LEVEL.id, "空调风速",
+                windLabels(profile), windValues(profile)));
+        actions.add(action(SignalId.HVAC_AIR_MODE.id, "空调风向",
+                windModeLabels(profile), windModeValues(profile)));
+        actions.add(action(SignalId.SEAT_VENT_DRIVER.id, "主驾座椅通风", levelLabels, levelValues));
+        actions.add(action(SignalId.SEAT_VENT_PASSENGER.id, "副驾座椅通风", levelLabels, levelValues));
+        actions.add(action(SignalId.SEAT_HEAT_DRIVER.id, "主驾座椅加热", levelLabels, levelValues));
+        actions.add(action(SignalId.SEAT_HEAT_PASSENGER.id, "副驾座椅加热", levelLabels, levelValues));
         actions.add(new ActionDef("trunk", "", "后备箱",
                 new String[]{"关闭", "打开"}, new int[]{0, 1}, null));
         actions.add(new ActionDef("lock", "", "主驾锁",
                 new String[]{"解锁", "上锁"}, new int[]{0, 1}, null));
-        ACTIONS = Collections.unmodifiableList(actions);
+        return Collections.unmodifiableList(actions);
     }
 
     private AutomationCatalog() {
@@ -185,22 +253,6 @@ public final class AutomationCatalog {
 
     private static Feature feature(String key, String label, String[] labels, int[] values) {
         return new Feature(SOURCE_FEATURE, key, label, labels, values);
-    }
-
-    private static String[] buildTempLabels() {
-        String[] labels = new String[11];
-        for (int i = 0; i < labels.length; i++) {
-            labels[i] = (17 + i) + "℃";
-        }
-        return labels;
-    }
-
-    private static int[] buildTempValues() {
-        int[] values = new int[11];
-        for (int i = 0; i < values.length; i++) {
-            values[i] = 17 + i;
-        }
-        return values;
     }
 
     private static Feature vehicle(String key, String label, String[] labels, int[] values) {
@@ -212,15 +264,15 @@ public final class AutomationCatalog {
     }
 
     public static List<Feature> conditions() {
-        return CONDITIONS;
+        return buildConditions();
     }
 
     public static List<ActionDef> actions() {
-        return ACTIONS;
+        return buildActions();
     }
 
     public static Feature feature(String source, String key) {
-        for (Feature feature : CONDITIONS) {
+        for (Feature feature : buildConditions()) {
             if (feature.source.equals(source) && feature.key.equals(key)) {
                 return feature;
             }
@@ -229,7 +281,7 @@ public final class AutomationCatalog {
     }
 
     public static Feature featureByKey(String key) {
-        for (Feature feature : CONDITIONS) {
+        for (Feature feature : buildConditions()) {
             if (feature.key.equals(key)) {
                 return feature;
             }
@@ -238,7 +290,7 @@ public final class AutomationCatalog {
     }
 
     public static ActionDef actionDef(String type, String key) {
-        for (ActionDef def : ACTIONS) {
+        for (ActionDef def : buildActions()) {
             if (def.type.equals(type) && def.key.equals(key)) {
                 return def;
             }

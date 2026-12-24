@@ -1,4 +1,4 @@
-package cn.youth996.ui.carcontrol;
+package cn.youth996.ui.cards;
 
 import android.os.SystemClock;
 import android.util.Log;
@@ -17,7 +17,7 @@ public final class CarCardState {
 
     private static final String TAG = "CarCardState";
     private static final Map<String, Boolean> ACTIVE = new HashMap<>();
-    /** 座椅通风 / 加热档位缓存：0 关闭、1 一档、2 二档 */
+    /** 座椅档位缓存：0 关闭、1..N 档（上限见车型档案） */
     private static final Map<String, Integer> LEVEL = new HashMap<>();
     /** 刚下发指令后的保持时间：车窗/天窗等运动部件状态回读有延迟，避免图标被旧状态覆盖 */
     private static final Map<String, Long> HOLD_UNTIL = new HashMap<>();
@@ -46,7 +46,7 @@ public final class CarCardState {
         return version;
     }
 
-    /** 座椅档位：0 关闭、1 一档、2 二档 */
+    /** 座椅档位：0 关闭、1..N 档 */
     public static synchronized int levelOf(CarCard card) {
         if (card == null) {
             return 0;
@@ -57,7 +57,7 @@ public final class CarCardState {
 
     /** 更新座椅档位，档位没变时不触发界面刷新 */
     public static synchronized void setLevel(String id, int level) {
-        int value = Math.max(0, Math.min(level, 2));
+        int value = Math.max(0, level);
         Integer old = LEVEL.get(id);
         if ((old == null ? 0 : old) == value) {
             return;
@@ -103,31 +103,16 @@ public final class CarCardState {
     }
 
     private static void applyValue(CarCard card, int value) {
-        switch (card.action) {
-            case TOGGLE_BOOL:
-                setValue(card.id, value != 0);
-                break;
-            case TOGGLE_PAIR:
-                // 成对开关（无线充电/儿童锁/日间行车灯）：状态等于开值即视为开启
-                int onValue = card.multiValues != null && card.multiValues.length > 0
-                        ? card.multiValues[0] : 2;
-                setValue(card.id, value == onValue);
-                break;
-            case TRUNK:
-                // 后备箱：0=关闭，1=打开
+        switch (card.kind) {
+            case LEVEL:
+                setLevel(card.id, Math.max(0, value));
                 setValue(card.id, value > 0);
                 break;
-            case TOGGLE_PERCENT:
-            case TOGGLE_ALL_WINDOWS:
-                // 天窗/遮阳帘百分比 0-100，255 为车机“已到限位/未知”状态
-                setValue(card.id, value > 0 && value <= 100);
-                break;
-            case TOGGLE_LEVEL:
-                // 座椅：1=关，2=一档，3=二档
-                setLevel(card.id, value <= 1 ? 0 : Math.min(value - 1, 2));
-                setValue(card.id, value > 1);
-                break;
+            case TOGGLE:
+            case TRUNK:
+            case DOOR_LOCK:
             default:
+                setValue(card.id, value > 0);
                 break;
         }
     }

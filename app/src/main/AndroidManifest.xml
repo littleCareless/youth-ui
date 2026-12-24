@@ -154,6 +154,20 @@
             android:exported="true"
             android:grantUriPermissions="false" />
 
+        <!-- 方控旁听：固件 GLOBAL_BUTTON 定向广播（只旁听不截断，实车投递待验证） -->
+        <receiver
+            android:name="cn.youth996.ui.vehicle.protocol.hk.HkGlobalButtonReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INJECT_EVENTS">
+            <intent-filter>
+                <action android:name="android.intent.action.GLOBAL_BUTTON" />
+            </intent-filter>
+            <meta-data
+                android:name="com.humaxdigital.metadata.GLOBAL_KEYS"
+                android:resource="@xml/global_keys" />
+        </receiver>
+
         <receiver
             android:name="cn.youth996.ui.receiver.BootReceiver"
             android:enabled="true"

@@ -23,6 +23,9 @@ public final class VehicleProfile {
 
     public enum EnergyType { FUEL, ELECTRIC, HYBRID, UNKNOWN }
 
+    /** 方控输入通道：固件 GLOBAL_BUTTON 广播 / 无障碍遗留（比亚迪键名表）/ 未接入 */
+    public enum KeyChannel { GLOBAL_BUTTON, ACCESSIBILITY_LEGACY, NONE }
+
     /** 档案 id，如 "kia-k5-dl3-2021-cn" */
     public final String id;
     public final Brand brand;
@@ -50,6 +53,9 @@ public final class VehicleProfile {
     /** 原厂 360 界面 Activity；未知为 null */
     public final String factoryAvcActivity;
 
+    /** 方控通道类型，UI 据此决定按键设置页形态 */
+    public final KeyChannel keyChannel;
+    private final Set<KeySignal> supportedKeys;
     private final Set<SignalId> readable;
     private final Set<SignalId> writable;
 
@@ -68,8 +74,20 @@ public final class VehicleProfile {
         factorySettingsPackage = builder.factorySettingsPackage;
         factoryAvcPackage = builder.factoryAvcPackage;
         factoryAvcActivity = builder.factoryAvcActivity;
+        keyChannel = builder.keyChannel;
+        supportedKeys = builder.supportedKeys.isEmpty()
+                ? Collections.emptySet()
+                : Collections.unmodifiableSet(EnumSet.copyOf(builder.supportedKeys));
         readable = Collections.unmodifiableSet(EnumSet.copyOf(builder.readable));
         writable = Collections.unmodifiableSet(EnumSet.copyOf(builder.writable));
+    }
+
+    public boolean supportsKey(KeySignal key) {
+        return supportedKeys.contains(key);
+    }
+
+    public Set<KeySignal> supportedKeys() {
+        return supportedKeys;
     }
 
     public boolean canRead(SignalId signal) {
@@ -103,6 +121,8 @@ public final class VehicleProfile {
         private String factorySettingsPackage;
         private String factoryAvcPackage;
         private String factoryAvcActivity;
+        private KeyChannel keyChannel = KeyChannel.NONE;
+        private final Set<KeySignal> supportedKeys = EnumSet.noneOf(KeySignal.class);
         private final Set<SignalId> readable = EnumSet.noneOf(SignalId.class);
         private final Set<SignalId> writable = EnumSet.noneOf(SignalId.class);
 
@@ -124,6 +144,13 @@ public final class VehicleProfile {
         public Builder factorySettingsPackage(String value) { factorySettingsPackage = value; return this; }
         public Builder factoryAvc(String pkg, String activity) {
             factoryAvcPackage = pkg; factoryAvcActivity = activity; return this;
+        }
+
+        public Builder keyChannel(KeyChannel value) { keyChannel = value; return this; }
+
+        public Builder supportedKeys(KeySignal... keys) {
+            Collections.addAll(supportedKeys, keys);
+            return this;
         }
 
         public Builder readable(SignalId... signals) {

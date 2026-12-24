@@ -280,6 +280,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:id="@+id/text_key_custom_desc"
                 android:text="为方向盘按键设置单击、双击或长按功能；未设置的按键保持原车默认功能"
                 android:textSize="15sp"
                 android:textColor="@color/dark_tech_text_secondary"
@@ -296,6 +297,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:id="@+id/text_key_mode_title"
                 android:text="方控模式"
                 android:textSize="22sp"
                 android:fontFamily="sans-serif-medium"
@@ -305,6 +307,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:id="@+id/text_key_mode_desc"
                 android:text="开启后，方向盘按键会在对应界面下接管音量与切歌键"
                 android:textSize="15sp"
                 android:textColor="@color/dark_tech_text_secondary"
@@ -312,6 +315,7 @@
 
             <!-- 空调方控模式 -->
             <LinearLayout
+                android:id="@+id/row_ac_key_mode"
                 android:layout_width="match_parent"
                 android:layout_height="88dp"
                 android:orientation="horizontal"
@@ -353,6 +357,7 @@
 
             <!-- 360影像方控模式 -->
             <LinearLayout
+                android:id="@+id/row_avc_key_mode"
                 android:layout_width="match_parent"
                 android:layout_height="88dp"
                 android:orientation="horizontal"
@@ -393,6 +398,7 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/text_key_hint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="提示：需要保持「凯酷桌面」的无障碍服务开启；方控仅在对应车机界面生效，其他界面仍保留按键原始功能。"

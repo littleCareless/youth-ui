@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  凯酷 T3113C 固件 GLOBAL_BUTTON 按键声明（旁听版，阶段1）。
+  CarMainService 扫描本文件建表并定向广播 KeyEvent。
+  只旁听不截断：skipDefaultAction/stopPropagationSince 显式 false，
+  原厂接收器（百度/CarLife/媒体/HmxSystemUI 等）行为不受影响。
+  priority=100 参照 kiaplay 已实现值；实车投递待验证。
+-->
+<global_keys version="1">
+    <key keyCode="KEYCODE_MEDIA_STEP_FORWARD" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_MEDIA_STEP_BACKWARD" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_CHANNEL_UP" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_CHANNEL_DOWN" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_VOICE_ASSIST" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_INFO" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_VOLUME_MUTE" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_MUTE" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_VOLUME_UP" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_VOLUME_DOWN" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_CALL" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_ENDCALL" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_BUTTON_MODE" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_HOME" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+    <key keyCode="KEYCODE_POWER" priority="100" detectLongPress="true" repeatKeyDown="false" skipDefaultAction="false" stopPropagationSince="false" />
+</global_keys>

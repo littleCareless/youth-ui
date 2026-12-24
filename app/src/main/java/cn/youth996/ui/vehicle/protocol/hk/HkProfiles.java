@@ -6,6 +6,7 @@
  */
 package cn.youth996.ui.vehicle.protocol.hk;
 
+import cn.youth996.ui.vehicle.api.KeySignal;
 import cn.youth996.ui.vehicle.api.SignalId;
 import cn.youth996.ui.vehicle.api.VehicleProfile;
 
@@ -32,6 +33,9 @@ public final class HkProfiles {
                 .hvacFanMax(8)
                 .hvacAirModeCount(4)
                 .seatLevelMax(3)
+                // 方控走固件 GLOBAL_BUTTON 广播旁听（15 键白名单，实车投递待验证）
+                .keyChannel(VehicleProfile.KeyChannel.GLOBAL_BUTTON)
+                .supportedKeys(KeySignal.values())
                 .readable(
                         SignalId.HVAC_POWER, SignalId.HVAC_COMPRESSOR,
                         SignalId.HVAC_CYCLE_INNER, SignalId.HVAC_DEFROST_FRONT,

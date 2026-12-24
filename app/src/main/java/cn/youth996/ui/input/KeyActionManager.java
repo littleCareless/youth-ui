@@ -35,6 +35,10 @@ import cn.youth996.ui.vehicle.control.VehicleController;
  *   - 上一首 / 下一首（双击、长按）；
  *   - 静音键、全景影像键、蓝牙电话键。
  *
+ * 遗留隔离：本表为比亚迪 DiLink 键名（KEYCODE_AUTO_*），仅适用于
+ * KeyChannel.ACCESSIBILITY_LEGACY 档案；凯酷档案走 GLOBAL_BUTTON
+ * 旁听（vehicle/protocol/hk），设置页按档案隐藏本表，勿删（多车型保留）。
+ *
  * 按键名称直接使用 {@link KeyEvent#keyCodeToString(int)} 的结果作为存储键
  * （KEYCODE_AUTO_CUSTOM_KEY / KEYCODE_AUTO_MEDIA_VOICE /
  * KEYCODE_AUTO_MODE 等），未设置功能的按键不拦截，保留原车默认行为。

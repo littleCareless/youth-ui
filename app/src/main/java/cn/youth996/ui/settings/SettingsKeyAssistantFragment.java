@@ -36,6 +36,10 @@ import cn.youth996.ui.automation.AutomationEngine;
 import cn.youth996.ui.automation.TtsSettings;
 import cn.youth996.ui.input.KeyActionManager;
 import cn.youth996.ui.input.SteeringKeyAssistant;
+import cn.youth996.ui.vehicle.api.KeySignal;
+import cn.youth996.ui.vehicle.api.VehicleProfile;
+import cn.youth996.ui.vehicle.control.KeyMonitor;
+import cn.youth996.ui.vehicle.control.VehicleController;
 
 /**
  * 按键助手：方向盘按键自定义 + 方控模式开关。
@@ -95,7 +99,97 @@ public class SettingsKeyAssistantFragment extends Fragment {
         switchAvcMode.setOnCheckedChangeListener((buttonView, isChecked) ->
                 prefs.edit().putBoolean(SteeringKeyAssistant.KEY_AVC_MODE, isChecked).apply());
 
-        renderKeyRows();
+        VehicleProfile profile = VehicleController.get(requireContext()).profile();
+        if (profile.keyChannel == VehicleProfile.KeyChannel.GLOBAL_BUTTON) {
+            renderGlobalButtonMonitor(view, profile);
+        } else {
+            renderKeyRows();
+        }
+    }
+
+    /**
+     * GLOBAL_BUTTON 旁听版（凯酷档案）：比亚迪键名表在此车型无效，隐藏
+     * 自定义键与方控模式开关，改为 15 键只读说明 + 逐键计数/最近日志，
+     * 供实车投递验证。动作映射待验证后开放。
+     */
+    private void renderGlobalButtonMonitor(View root, VehicleProfile profile) {
+        Context context = requireContext();
+        int[] legacyIds = {R.id.row_ac_key_mode, R.id.row_avc_key_mode,
+                R.id.text_key_mode_title, R.id.text_key_mode_desc};
+        for (int id : legacyIds) {
+            View legacy = root.findViewById(id);
+            if (legacy != null) {
+                legacy.setVisibility(View.GONE);
+            }
+        }
+        TextView desc = root.findViewById(R.id.text_key_custom_desc);
+        if (desc != null) {
+            desc.setText("当前车型（" + profile.displayName + "）方控走固件 GLOBAL_BUTTON "
+                    + "广播旁听：只计数不截断，原厂按键功能不受影响。"
+                    + "下方为逐键投递计数，实车验证后开放动作映射。");
+        }
+        TextView hint = root.findViewById(R.id.text_key_hint);
+        if (hint != null) {
+            hint.setText("提示：计数为 0 说明固件尚未把按键投递给本应用（可重启车机刷新"
+                    + "扫描缓存后重试）；音量/电源/电话/HOME/MODE 只旁听，永不截断。");
+        }
+        KeyMonitor.ensureLoaded(context);
+        keyCustomList.removeAllViews();
+        for (KeySignal key : KeySignal.values()) {
+            if (!profile.supportsKey(key)) {
+                continue;
+            }
+            KeyMonitor.KeyStats stats = KeyMonitor.stats(key);
+            TextView row = new TextView(context);
+            row.setText(key.label + (key.neverIntercept ? "（只旁听）" : "")
+                    + "　按下 " + stats.downCount + " · 松开 " + stats.upCount
+                    + " · 长按 " + stats.longCount
+                    + "　最近 " + KeyMonitor.formatTime(stats.lastTimeMs));
+            row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            row.setTextColor(context.getColor(R.color.dark_tech_text));
+            row.setPadding(dp(14), dp(10), dp(14), dp(10));
+            keyCustomList.addView(row);
+        }
+        TextView unknown = new TextView(context);
+        unknown.setText("未知键码 " + KeyMonitor.unknownCount() + " 次");
+        unknown.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        unknown.setTextColor(context.getColor(R.color.dark_tech_text_secondary));
+        unknown.setPadding(dp(14), dp(10), dp(14), dp(10));
+        keyCustomList.addView(unknown);
+
+        TextView logTitle = new TextView(context);
+        logTitle.setText("最近事件（内存保留 50 条）");
+        logTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        logTitle.setTextColor(context.getColor(R.color.dark_tech_text));
+        logTitle.setPadding(dp(14), dp(18), dp(14), dp(6));
+        keyCustomList.addView(logTitle);
+        List<String> log = KeyMonitor.recentLog();
+        if (log.isEmpty()) {
+            TextView empty = new TextView(context);
+            empty.setText("暂无事件");
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            empty.setTextColor(context.getColor(R.color.dark_tech_text_secondary));
+            empty.setPadding(dp(14), dp(4), dp(14), dp(4));
+            keyCustomList.addView(empty);
+        }
+        for (String line : log) {
+            TextView entry = new TextView(context);
+            entry.setText(line);
+            entry.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            entry.setTextColor(context.getColor(R.color.dark_tech_text_secondary));
+            entry.setPadding(dp(14), dp(3), dp(14), dp(3));
+            keyCustomList.addView(entry);
+        }
+        TextView clear = new TextView(context);
+        clear.setText("清空计数与日志");
+        clear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        clear.setTextColor(context.getColor(R.color.dark_tech_accent));
+        clear.setPadding(dp(14), dp(18), dp(14), dp(18));
+        clear.setOnClickListener(v -> {
+            KeyMonitor.clear(context);
+            renderGlobalButtonMonitor(root, profile);
+        });
+        keyCustomList.addView(clear);
     }
 
     private void updateTtsViews() {

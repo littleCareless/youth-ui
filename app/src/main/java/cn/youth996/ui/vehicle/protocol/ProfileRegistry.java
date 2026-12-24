@@ -11,6 +11,7 @@ import android.os.Build;
 import android.util.Log;
 
 import cn.youth996.ui.vehicle.api.VehicleProfile;
+import cn.youth996.ui.vehicle.protocol.hk.Dl3cHvacProtocol;
 import cn.youth996.ui.vehicle.protocol.hk.HkProfiles;
 
 /**
@@ -36,11 +37,12 @@ public final class ProfileRegistry {
         return HkProfiles.kiaK5Dl3Cn2021();
     }
 
-    /** 按档案装配协议实现。真实通道接入前统一为未接通占位。 */
+    /** 按档案装配协议实现。凯酷 DL3C 已接 CarEx 空调通道，其余车型未接通占位。 */
     public static VehicleProtocol createProtocol(Context context) {
         VehicleProfile profile = detectProfile(context);
-        // TODO(协议接入): 按 profile.id 选择 VHAL 等真实实现，
-        // 信号映射放 protocol/hk 包内，不泄漏到车控层与 UI。
+        if ("kia-k5-dl3-2021-cn".equals(profile.id)) {
+            return new Dl3cHvacProtocol(profile);
+        }
         return new NullVehicleProtocol(profile);
     }
 }

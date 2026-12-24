@@ -30,14 +30,15 @@ public final class HkProfiles {
                 // 凯酷设定温度 17-27℃（另有 LO/HI，接入时在协议层换算）
                 .hvacTempRangeC(17, 27)
                 .hvacFanMax(8)
-                .hvacAirModeCount(7)
-                .seatLevelMax(2)
+                .hvacAirModeCount(4)
+                .seatLevelMax(3)
                 .readable(
                         SignalId.HVAC_POWER, SignalId.HVAC_COMPRESSOR,
                         SignalId.HVAC_CYCLE_INNER, SignalId.HVAC_DEFROST_FRONT,
                         SignalId.HVAC_DEFROST_REAR, SignalId.HVAC_TEMP_SET,
                         SignalId.HVAC_TEMP_OUTSIDE, SignalId.HVAC_FAN_LEVEL,
                         SignalId.HVAC_AIR_MODE, SignalId.HVAC_AUTO, SignalId.HVAC_SYNC,
+                        SignalId.HVAC_TEMP_SET_PASSENGER, SignalId.HVAC_AIR_CLEANING,
                         SignalId.SEAT_VENT_DRIVER, SignalId.SEAT_VENT_PASSENGER,
                         SignalId.SEAT_HEAT_DRIVER, SignalId.SEAT_HEAT_PASSENGER,
                         SignalId.STEERING_HEAT,

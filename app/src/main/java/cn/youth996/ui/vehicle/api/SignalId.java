@@ -27,6 +27,8 @@ public enum SignalId {
     HVAC_DEFROST_FRONT("hvac.defrost_front"),
     HVAC_DEFROST_REAR("hvac.defrost_rear"),
     HVAC_TEMP_SET("hvac.temp_set"),
+    HVAC_TEMP_SET_PASSENGER("hvac.temp_set.passenger"),
+    HVAC_AIR_CLEANING("hvac.air_cleaning"),
     HVAC_TEMP_OUTSIDE("hvac.temp_outside"),
     HVAC_FAN_LEVEL("hvac.fan_level"),
     HVAC_AIR_MODE("hvac.air_mode"),

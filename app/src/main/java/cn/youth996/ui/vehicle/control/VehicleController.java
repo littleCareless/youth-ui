@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.util.EnumMap;
 import java.util.Map;
 
 import cn.youth996.ui.vehicle.api.SignalId;
@@ -82,6 +83,10 @@ public final class VehicleController {
 
     private final VehicleProtocol protocol;
     private final Handler main = new Handler(Looper.getMainLooper());
+    /** 温度写入节流（原厂 700ms）：窗口内多次加减只下发最后一次 */
+    private static final long TEMP_WRITE_THROTTLE_MS = 700L;
+    private final Map<SignalId, Long> lastTempWriteAt = new EnumMap<>(SignalId.class);
+    private final Map<SignalId, Runnable> pendingTempWrites = new EnumMap<>(SignalId.class);
     private volatile VehicleStates.HvacState lastHvac;
 
     private VehicleController(VehicleProtocol protocol) {
@@ -137,7 +142,36 @@ public final class VehicleController {
             main.post(() -> callback.onResult(false, "当前车型不支持该控制"));
             return;
         }
-        protocol.write(context, signal, clampForWrite(signal, value), callback::onResult);
+        int clamped = clampForWrite(signal, value);
+        if (signal == SignalId.HVAC_TEMP_SET
+                || signal == SignalId.HVAC_TEMP_SET_PASSENGER) {
+            writeTempThrottled(context, signal, clamped, callback);
+            return;
+        }
+        protocol.write(context, signal, clamped, callback::onResult);
+    }
+
+    private void writeTempThrottled(Context context, SignalId signal, int value,
+                                    ResultCallback callback) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        long last = lastTempWriteAt.containsKey(signal) ? lastTempWriteAt.get(signal) : 0L;
+        Runnable pending = pendingTempWrites.remove(signal);
+        if (pending != null) {
+            main.removeCallbacks(pending);
+        }
+        long delay = TEMP_WRITE_THROTTLE_MS - (now - last);
+        if (delay <= 0) {
+            lastTempWriteAt.put(signal, now);
+            protocol.write(context, signal, value, callback::onResult);
+            return;
+        }
+        Runnable send = () -> {
+            pendingTempWrites.remove(signal);
+            lastTempWriteAt.put(signal, android.os.SystemClock.elapsedRealtime());
+            protocol.write(context, signal, value, callback::onResult);
+        };
+        pendingTempWrites.put(signal, send);
+        main.postDelayed(send, delay);
     }
 
     /** 开关取反：读当前值后写反值；读不到时失败，不猜状态 */
@@ -168,6 +202,7 @@ public final class VehicleController {
         VehicleProfile profile = profile();
         switch (signal) {
             case HVAC_TEMP_SET:
+            case HVAC_TEMP_SET_PASSENGER:
                 return clamp(value, profile.hvacTempMinC, profile.hvacTempMaxC);
             case HVAC_FAN_LEVEL:
                 return clamp(value, 0, profile.hvacFanMax);
@@ -198,7 +233,8 @@ public final class VehicleController {
                 SignalId.HVAC_POWER, SignalId.HVAC_COMPRESSOR, SignalId.HVAC_TEMP_SET,
                 SignalId.HVAC_TEMP_OUTSIDE, SignalId.HVAC_FAN_LEVEL, SignalId.HVAC_AIR_MODE,
                 SignalId.HVAC_CYCLE_INNER, SignalId.HVAC_DEFROST_FRONT,
-                SignalId.HVAC_DEFROST_REAR, SignalId.HVAC_AUTO, SignalId.HVAC_SYNC
+                SignalId.HVAC_DEFROST_REAR, SignalId.HVAC_AUTO, SignalId.HVAC_SYNC,
+                SignalId.HVAC_TEMP_SET_PASSENGER, SignalId.HVAC_AIR_CLEANING
         };
         protocol.read(context, signals, (success, values) -> {
             VehicleStates.HvacState state = new VehicleStates.HvacState();
@@ -214,6 +250,8 @@ public final class VehicleController {
                 state.defrostRear = valueOr(values, SignalId.HVAC_DEFROST_REAR);
                 state.auto = valueOr(values, SignalId.HVAC_AUTO);
                 state.sync = valueOr(values, SignalId.HVAC_SYNC);
+                state.tempSetPassenger = valueOr(values, SignalId.HVAC_TEMP_SET_PASSENGER);
+                state.airCleaning = valueOr(values, SignalId.HVAC_AIR_CLEANING);
                 lastHvac = state.copy();
             }
             callback.onResult(success, success ? null : notConnectedMessage(), state);

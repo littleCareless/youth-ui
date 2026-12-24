@@ -117,6 +117,7 @@ public final class DesktopLayoutSettings {
                 new Item("ac_defrost_front", "前挡除霜"),
                 new Item("ac_defrost_rear", "后挡除霜"),
                 new Item("ac_cycle", "内外循环"),
+                new Item("ac_extra", "A/C·AUTO·SYNC·盘热"),
                 new Item("ac_seat_vent_driver", "主驾通风"),
                 new Item("ac_seat_heat_driver", "主驾加热"),
                 new Item("ac_seat_vent_passenger", "副驾通风"),

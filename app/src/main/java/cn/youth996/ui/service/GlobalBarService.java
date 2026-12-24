@@ -199,6 +199,13 @@ public class GlobalBarService extends Service {
     private int seatHeatDriverLevel = 0;
     private int seatVentPassengerLevel = 0;
     private int seatHeatPassengerLevel = 0;
+    private int passengerTemp = 26;
+    private boolean tempZonePassenger = false;
+    private int acCompressor = -1;
+    private int acAuto = -1;
+    private int acSync = -1;
+    private int steeringHeat = -1;
+    private int tempOutside = -1;
 
     private final Runnable statusTicker = new Runnable() {
         @Override
@@ -1105,15 +1112,19 @@ public class GlobalBarService extends Service {
         bindButton(root.findViewById(R.id.btn_ac_minus), () -> {
             if (!isAcOn) {
                 toast("请先开启空调");
-            } else if (currentTemp > profile().hvacTempMinC) {
-                sendAcCommand(SignalId.HVAC_TEMP_SET, currentTemp - 1);
+            } else if (zoneTemp() > profile().hvacTempMinC) {
+                sendAcCommand(tempZonePassenger
+                        ? SignalId.HVAC_TEMP_SET_PASSENGER : SignalId.HVAC_TEMP_SET,
+                        zoneTemp() - 1);
             }
         });
         bindButton(root.findViewById(R.id.btn_ac_plus), () -> {
             if (!isAcOn) {
                 toast("请先开启空调");
-            } else if (currentTemp < profile().hvacTempMaxC) {
-                sendAcCommand(SignalId.HVAC_TEMP_SET, currentTemp + 1);
+            } else if (zoneTemp() < profile().hvacTempMaxC) {
+                sendAcCommand(tempZonePassenger
+                        ? SignalId.HVAC_TEMP_SET_PASSENGER : SignalId.HVAC_TEMP_SET,
+                        zoneTemp() + 1);
             }
         });
         bindButton(root.findViewById(R.id.btn_wind_minus), () -> {
@@ -1147,6 +1158,7 @@ public class GlobalBarService extends Service {
         bindButton(root.findViewById(R.id.btn_seat_vent_passenger), () -> cycleSeatLevel(false, false));
         bindButton(root.findViewById(R.id.btn_seat_heat_passenger), () -> cycleSeatLevel(false, true));
         applySeatIcons();
+        bindAcChips(root);
 
         // 右侧功能按钮
         bindButton(root.findViewById(R.id.btn_floating_map), this::toggleFloatingMap);
@@ -1366,6 +1378,22 @@ public class GlobalBarService extends Service {
             isAcOn = value != 0;
             updateAcTempDisplay(navBarView);
         }
+        switch (signal) {
+            case HVAC_TEMP_SET: currentTemp = value; updateAcTempDisplay(navBarView); break;
+            case HVAC_TEMP_SET_PASSENGER: passengerTemp = value; updateAcTempDisplay(navBarView); break;
+            case HVAC_FAN_LEVEL: windLevel = value; updateWindLevelIcon(); break;
+            case HVAC_AIR_MODE: airDirection = value; updateAirDirectionIcon(); break;
+            case HVAC_COMPRESSOR: acCompressor = value; updateAcChips(); break;
+            case HVAC_AUTO: if (value == 1) { acAuto = 1; updateAcChips(); } break;
+            case HVAC_SYNC:
+                acSync = value;
+                if (value == 1) passengerTemp = currentTemp;
+                updateAcChips(); updateAcTempDisplay(navBarView); break;
+            case HVAC_CYCLE_INNER: acCycleMode = value; break;
+            case HVAC_DEFROST_FRONT: isFrontDefrostOn = value != 0; break;
+            case HVAC_DEFROST_REAR: isRearDefrostOn = value != 0; break;
+            default: break;
+        }
         VehicleController.get(this).setHvac(this, signal, value, (success, message, state) -> {
             if (!success) {
                 toast("空调控制失败：" + message);
@@ -1451,8 +1479,80 @@ public class GlobalBarService extends Service {
                 }
             }
         }
+        if (state.tempSetPassenger >= profile().hvacTempMinC
+                && state.tempSetPassenger <= profile().hvacTempMaxC) {
+            passengerTemp = state.tempSetPassenger;
+            if (tempZonePassenger) displayChanged = true;
+        }
+        if (state.compressor >= 0) acCompressor = state.compressor;
+        if (state.auto >= 0) acAuto = state.auto;
+        if (state.sync >= 0) acSync = state.sync;
+        if (state.tempOutside > -60) tempOutside = state.tempOutside;
+        updateAcChips();
         if (displayChanged) {
             updateAcTempDisplay(navBarView);
+        }
+    }
+
+    private int zoneTemp() {
+        return tempZonePassenger ? passengerTemp : currentTemp;
+    }
+
+    private void bindAcChips(View root) {
+        bindButton(root.findViewById(R.id.ac_temp_zone), () -> {
+            tempZonePassenger = !tempZonePassenger;
+            updateAcTempDisplay(navBarView);
+            updateAcChips();
+        });
+        bindButton(root.findViewById(R.id.btn_ac_compressor),
+                () -> sendAcCommand(SignalId.HVAC_COMPRESSOR, acCompressor == 1 ? 0 : 1));
+        bindButton(root.findViewById(R.id.btn_ac_auto),
+                () -> sendAcCommand(SignalId.HVAC_AUTO, acAuto == 1 ? 0 : 1));
+        bindButton(root.findViewById(R.id.btn_ac_sync),
+                () -> sendAcCommand(SignalId.HVAC_SYNC, acSync == 1 ? 0 : 1));
+        bindButton(root.findViewById(R.id.btn_steering_heat), () -> {
+            int target = steeringHeat == 1 ? 0 : 1;
+            VehicleController.get(this).writeSignal(this,
+                    SignalId.STEERING_HEAT, target, (success, message) -> {
+                        if (success) {
+                            steeringHeat = target;
+                        } else {
+                            toast("方向盘加热失败：" + message);
+                        }
+                        handler.post(this::updateAcChips);
+                    });
+        });
+        updateAcChips();
+    }
+
+    private void updateAcChips() {
+        if (navBarView == null) return;
+        setChipActive(R.id.btn_ac_compressor, acCompressor == 1);
+        setChipActive(R.id.btn_ac_auto, acAuto == 1);
+        setChipActive(R.id.btn_ac_sync, acSync == 1);
+        View steering = navBarView.findViewById(R.id.btn_steering_heat);
+        if (steering != null) {
+            steering.setVisibility(steeringHeat >= 0 ? View.VISIBLE : View.GONE);
+            setChipActive(R.id.btn_steering_heat, steeringHeat == 1);
+        }
+        TextView outside = navBarView.findViewById(R.id.text_temp_outside);
+        if (outside != null) {
+            outside.setText(tempOutside > -60 ? "外" + tempOutside + "°" : "外--°");
+        }
+        TextView zone = navBarView.findViewById(R.id.ac_temp_zone);
+        if (zone != null) {
+            zone.setText(tempZonePassenger ? "副" : "主");
+        }
+    }
+
+    private void setChipActive(int id, boolean active) {
+        TextView chip = navBarView == null ? null : navBarView.findViewById(id);
+        if (chip != null) {
+            chip.setTextColor(active
+                    ? themeContext().getResources().getColor(
+                            R.color.dark_tech_accent, themeContext().getTheme())
+                    : iconTint());
+            chip.setAlpha(active ? 1f : 0.55f);
         }
     }
 
@@ -1502,7 +1602,8 @@ public class GlobalBarService extends Service {
             if (state.heatDriver >= 0) seatHeatDriverLevel = state.heatDriver;
             if (state.ventPassenger >= 0) seatVentPassengerLevel = state.ventPassenger;
             if (state.heatPassenger >= 0) seatHeatPassengerLevel = state.heatPassenger;
-            handler.post(this::applySeatIcons);
+            if (state.steeringHeat >= 0) steeringHeat = state.steeringHeat;
+            handler.post(() -> { applySeatIcons(); updateAcChips(); });
         });
     }
 
@@ -1553,7 +1654,7 @@ public class GlobalBarService extends Service {
         ImageView power = root.findViewById(R.id.img_ac_power);
         if (temp != null) {
             if (isAcOn) {
-                temp.setText(String.valueOf(currentTemp));
+                temp.setText(String.valueOf(zoneTemp()));
                 temp.setTextColor(themeContext().getResources()
                         .getColor(R.color.dark_tech_text, themeContext().getTheme()));
             } else {

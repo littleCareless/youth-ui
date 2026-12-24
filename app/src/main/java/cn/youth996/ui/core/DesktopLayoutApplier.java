@@ -183,6 +183,8 @@ public final class DesktopLayoutApplier {
                     return R.id.ac_defrost_rear_group;
                 case "ac_cycle":
                     return R.id.ac_cycle_group;
+                case "ac_extra":
+                    return R.id.ac_extra_group;
                 case "ac_seat_vent_driver":
                     return R.id.btn_seat_vent_driver;
                 case "ac_seat_heat_driver":

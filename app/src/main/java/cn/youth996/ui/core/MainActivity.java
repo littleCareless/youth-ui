@@ -294,6 +294,13 @@ public class MainActivity extends AppCompatActivity {
     private int seatHeatDriverLevel = 0;
     private int seatVentPassengerLevel = 0;
     private int seatHeatPassengerLevel = 0;
+    private int passengerTemp = 26;
+    private boolean tempZonePassenger = false;
+    private int acCompressor = -1;
+    private int acAuto = -1;
+    private int acSync = -1;
+    private int steeringHeat = -1;
+    private int tempOutside = -1;
 
     // 音乐大卡片（黑胶唱片风格）
     private ImageView imgMusicDisc;
@@ -3080,8 +3087,10 @@ public class MainActivity extends AppCompatActivity {
             btnAcMinus.setOnClickListener(v -> {
                 if (!isAcOn) {
                     Toast.makeText(this, "请先开启空调", Toast.LENGTH_SHORT).show();
-                } else if (currentTemp > profile().hvacTempMinC) {
-                    sendAcCommand(SignalId.HVAC_TEMP_SET, currentTemp - 1);
+                } else if (zoneTemp() > profile().hvacTempMinC) {
+                    sendAcCommand(tempZonePassenger
+                            ? SignalId.HVAC_TEMP_SET_PASSENGER : SignalId.HVAC_TEMP_SET,
+                            zoneTemp() - 1);
                 }
             });
         }
@@ -3092,8 +3101,10 @@ public class MainActivity extends AppCompatActivity {
             btnAcPlus.setOnClickListener(v -> {
                 if (!isAcOn) {
                     Toast.makeText(this, "请先开启空调", Toast.LENGTH_SHORT).show();
-                } else if (currentTemp < profile().hvacTempMaxC) {
-                    sendAcCommand(SignalId.HVAC_TEMP_SET, currentTemp + 1);
+                } else if (zoneTemp() < profile().hvacTempMaxC) {
+                    sendAcCommand(tempZonePassenger
+                            ? SignalId.HVAC_TEMP_SET_PASSENGER : SignalId.HVAC_TEMP_SET,
+                            zoneTemp() + 1);
                 }
             });
         }
@@ -3131,6 +3142,7 @@ public class MainActivity extends AppCompatActivity {
         bindSeatButton(R.id.btn_seat_vent_passenger, false, false);
         bindSeatButton(R.id.btn_seat_heat_passenger, false, true);
         applySeatIcons();
+        bindAcChips();
 
         // 空调吹风角度调节（按档案风向模式数循环）
         View btnAirDirection = findViewById(R.id.btn_air_direction);
@@ -3717,8 +3729,94 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
         }
+        if (state.tempSetPassenger >= profile().hvacTempMinC
+                && state.tempSetPassenger <= profile().hvacTempMaxC) {
+            passengerTemp = state.tempSetPassenger;
+            if (tempZonePassenger) displayChanged = true;
+        }
+        if (state.compressor >= 0) acCompressor = state.compressor;
+        if (state.auto >= 0) acAuto = state.auto;
+        if (state.sync >= 0) acSync = state.sync;
+        if (state.tempOutside > -60) tempOutside = state.tempOutside;
+        updateAcChips();
         if (displayChanged) {
             updateAcTempDisplay();
+        }
+    }
+
+    private int zoneTemp() {
+        return tempZonePassenger ? passengerTemp : currentTemp;
+    }
+
+    /** A/C、AUTO、SYNC、方向盘加热芯片与主/副驾温度区切换 */
+    private void bindAcChips() {
+        View zone = findViewById(R.id.ac_temp_zone);
+        if (zone != null) {
+            zone.setOnClickListener(v -> {
+                tempZonePassenger = !tempZonePassenger;
+                updateAcTempDisplay();
+            });
+        }
+        View compressor = findViewById(R.id.btn_ac_compressor);
+        if (compressor != null) {
+            compressor.setOnClickListener(v -> sendAcCommand(
+                    SignalId.HVAC_COMPRESSOR, acCompressor == 1 ? 0 : 1));
+        }
+        View auto = findViewById(R.id.btn_ac_auto);
+        if (auto != null) {
+            auto.setOnClickListener(v -> sendAcCommand(
+                    SignalId.HVAC_AUTO, acAuto == 1 ? 0 : 1));
+        }
+        View sync = findViewById(R.id.btn_ac_sync);
+        if (sync != null) {
+            sync.setOnClickListener(v -> sendAcCommand(
+                    SignalId.HVAC_SYNC, acSync == 1 ? 0 : 1));
+        }
+        View steering = findViewById(R.id.btn_steering_heat);
+        if (steering != null) {
+            steering.setOnClickListener(v -> {
+                int target = steeringHeat == 1 ? 0 : 1;
+                VehicleController.get(this).writeSignal(this,
+                        SignalId.STEERING_HEAT, target, (success, message) -> {
+                            if (success) {
+                                steeringHeat = target;
+                            } else {
+                                Toast.makeText(this, "方向盘加热失败：" + message,
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                            updateAcChips();
+                        });
+            });
+        }
+        updateAcChips();
+    }
+
+    private void updateAcChips() {
+        setChipActive(R.id.btn_ac_compressor, acCompressor == 1);
+        setChipActive(R.id.btn_ac_auto, acAuto == 1);
+        setChipActive(R.id.btn_ac_sync, acSync == 1);
+        View steering = findViewById(R.id.btn_steering_heat);
+        if (steering != null) {
+            steering.setVisibility(steeringHeat >= 0 ? View.VISIBLE : View.GONE);
+            setChipActive(R.id.btn_steering_heat, steeringHeat == 1);
+        }
+        TextView outside = findViewById(R.id.text_temp_outside);
+        if (outside != null) {
+            outside.setText(tempOutside > -60 ? "外" + tempOutside + "°" : "外--°");
+        }
+        TextView zone = findViewById(R.id.ac_temp_zone);
+        if (zone != null) {
+            zone.setText(tempZonePassenger ? "副" : "主");
+        }
+    }
+
+    private void setChipActive(int id, boolean active) {
+        TextView chip = findViewById(id);
+        if (chip != null) {
+            chip.setTextColor(active
+                    ? getResources().getColor(R.color.dark_tech_accent, getTheme())
+                    : iconColor());
+            chip.setAlpha(active ? 1f : 0.55f);
         }
     }
 
@@ -3778,7 +3876,9 @@ public class MainActivity extends AppCompatActivity {
             if (state.heatDriver >= 0) seatHeatDriverLevel = state.heatDriver;
             if (state.ventPassenger >= 0) seatVentPassengerLevel = state.ventPassenger;
             if (state.heatPassenger >= 0) seatHeatPassengerLevel = state.heatPassenger;
+            if (state.steeringHeat >= 0) steeringHeat = state.steeringHeat;
             applySeatIcons();
+            updateAcChips();
         });
     }
 
@@ -3830,6 +3930,23 @@ public class MainActivity extends AppCompatActivity {
             isAcOn = value != 0;
             updateAcTempDisplay();
         }
+        // 乐观更新（回读纠正）：温度/风量/风向/开关类先本地反馈
+        switch (signal) {
+            case HVAC_TEMP_SET: currentTemp = value; updateAcTempDisplay(); break;
+            case HVAC_TEMP_SET_PASSENGER: passengerTemp = value; updateAcTempDisplay(); break;
+            case HVAC_FAN_LEVEL: windLevel = value; updateWindLevelIcon(); break;
+            case HVAC_AIR_MODE: airDirection = value; updateAirDirectionIcon(); break;
+            case HVAC_COMPRESSOR: acCompressor = value; updateAcChips(); break;
+            case HVAC_AUTO: if (value == 1) { acAuto = 1; updateAcChips(); } break;
+            case HVAC_SYNC:
+                acSync = value;
+                if (value == 1) passengerTemp = currentTemp;
+                updateAcChips(); updateAcTempDisplay(); break;
+            case HVAC_CYCLE_INNER: acCycleMode = value; break;
+            case HVAC_DEFROST_FRONT: isFrontDefrostOn = value != 0; break;
+            case HVAC_DEFROST_REAR: isRearDefrostOn = value != 0; break;
+            default: break;
+        }
         VehicleController.get(this).setHvac(this, signal, value, (success, message, state) -> {
             if (!success) {
                 Toast.makeText(this, "空调控制失败：" + message, Toast.LENGTH_SHORT).show();
@@ -3851,7 +3968,7 @@ public class MainActivity extends AppCompatActivity {
                     ? android.graphics.Color.WHITE
                     : getResources().getColor(R.color.dark_tech_text);
             if (isAcOn) {
-                acTempText.setText(String.valueOf(currentTemp));
+                acTempText.setText(String.valueOf(zoneTemp()));
             } else {
                 acTempText.setText("--");
             }

@@ -21,6 +21,9 @@ public final class VehicleStates {
         public int compressor = -1;
         /** 设定温度（℃ 整数） */
         public int tempSet = -1;
+        /** 副驾设定温度（℃ 整数） */
+        public int tempSetPassenger = -1;
+        public int airCleaning = -1;
         public int tempOutside = -1;
         public int fanLevel = -1;
         public int airMode = -1;
@@ -36,6 +39,8 @@ public final class VehicleStates {
             copy.power = power;
             copy.compressor = compressor;
             copy.tempSet = tempSet;
+            copy.tempSetPassenger = tempSetPassenger;
+            copy.airCleaning = airCleaning;
             copy.tempOutside = tempOutside;
             copy.fanLevel = fanLevel;
             copy.airMode = airMode;

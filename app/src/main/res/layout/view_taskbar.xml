@@ -138,10 +138,18 @@
             <LinearLayout
                 android:layout_width="46dp"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
+                android:orientation="vertical"
                 android:gravity="center"
                 android:layout_marginStart="4dp"
                 android:layout_marginEnd="4dp">
+
+                <TextView
+                    android:id="@+id/ac_temp_zone"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="主"
+                    android:textSize="10sp"
+                    android:textColor="@color/text_hint" />
 
                 <TextView
                     android:id="@+id/ac_temp_text"
@@ -314,6 +322,62 @@
                     android:layout_height="32dp"
                     android:scaleType="fitCenter" />
             </LinearLayout>
+        </LinearLayout>
+
+
+        <!-- A/C / AUTO / SYNC / 方向盘加热 / 车外温度（文字芯片，状态回读高亮） -->
+        <LinearLayout
+            android:id="@+id/ac_extra_group"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center">
+
+            <TextView
+                android:id="@+id/btn_ac_compressor"
+                android:layout_width="42dp"
+                android:layout_height="38dp"
+                android:gravity="center"
+                android:text="A/C"
+                android:textSize="13sp"
+                android:background="@drawable/icon_background_selector" />
+
+            <TextView
+                android:id="@+id/btn_ac_auto"
+                android:layout_width="48dp"
+                android:layout_height="38dp"
+                android:gravity="center"
+                android:text="AUTO"
+                android:textSize="12sp"
+                android:background="@drawable/icon_background_selector" />
+
+            <TextView
+                android:id="@+id/btn_ac_sync"
+                android:layout_width="48dp"
+                android:layout_height="38dp"
+                android:gravity="center"
+                android:text="SYNC"
+                android:textSize="12sp"
+                android:background="@drawable/icon_background_selector" />
+
+            <TextView
+                android:id="@+id/btn_steering_heat"
+                android:layout_width="42dp"
+                android:layout_height="38dp"
+                android:gravity="center"
+                android:text="盘热"
+                android:textSize="13sp"
+                android:visibility="gone"
+                android:background="@drawable/icon_background_selector" />
+
+            <TextView
+                android:id="@+id/text_temp_outside"
+                android:layout_width="48dp"
+                android:layout_height="38dp"
+                android:gravity="center"
+                android:text="外--°"
+                android:textSize="12sp"
+                android:textColor="@color/text_hint" />
         </LinearLayout>
 
         <!-- 主驾座椅通风：关闭 → 一档 → 二档 -->

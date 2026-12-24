@@ -16,8 +16,10 @@ android {
         applicationId "cn.youth996.ui"
         minSdk 25
         targetSdk 34
-        versionCode 104
-        versionName "1.0.4"
+        versionCode 110
+        versionName "1.1.0-k5"
+        // 桌面为中文界面，只保留中英文资源，避免各库的几十种语言撑大 resources.arsc
+        resConfigs "zh-rCN", "en"
     }
 
     signingConfigs {
@@ -33,7 +35,9 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            // 凯酷车机性能有限：release 开启代码混淆/收缩与资源收缩，减小包体与启动加载
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
@@ -59,9 +63,4 @@ dependencies {
     // ADB 库 - tananaev/adblib
     implementation 'com.github.tananaev:adblib:1.3'
 
-    // BYD 隐藏接口编译桩。
-    // 车机上这些类位于 /system/framework/framework.jar（boot classpath），
-    // 类加载采用父优先，运行时始终加载系统里的真实实现，APK 内的桩不会生效；
-    // 这里用 implementation 是为了让 IDE 能索引到符号（compileOnly 部分 IDE 不索引）。
-    implementation files('libs/byd-stub.jar')
 }

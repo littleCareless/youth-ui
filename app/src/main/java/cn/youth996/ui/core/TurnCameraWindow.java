@@ -17,7 +17,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import cn.youth996.ui.adb.AdbEnhancedClient;
-import cn.youth996.ui.carcontrol.AcCoreBridge;
+import cn.youth996.ui.carcontrol.VehicleBridge;
 
 /**
  * 转向小窗影像
@@ -26,9 +26,9 @@ import cn.youth996.ui.carcontrol.AcCoreBridge;
  * 用一个小窗口显示 360 内的左侧/右侧视角。
  *
  * 实现方式：
- *   1. 桌面在前台时轮询转向灯状态（{@link AcCoreBridge} 读取
- *      LIGHT_TURN_SIGNAL_LIGHT_SWITCH_STATE，1=关 2/3=左 4/5=右）；
- *   2. 转向灯亮起后，把原厂 360（com.byd.avc/AutoVideoActivity）拉进
+ *   1. 桌面在前台时轮询转向灯状态（{@link VehicleBridge} 读取
+ *      转向灯状态，凯酷信号待确认）；
+ *   2. 转向灯亮起后，把原厂 360（凯酷包名待实车确认）拉进
  *      独立的虚拟屏小窗（复用 {@link PipDisplayManager}），摄像头画面正常输出；
  *   3. 界面渲染完成后自动切到左/右视角：先尝试无障碍按 ID 点击，
  *      虚拟屏不在无障碍窗口列表里时，改用 {@link PipTouchClient} 按相对坐标注入触摸；
@@ -45,9 +45,9 @@ public final class TurnCameraWindow {
     private static final String PREFS_NAME = "turn_camera_settings";
     private static final String KEY_ENABLED = "turn_camera_enabled";
 
-    /** 原厂 360 影像应用与影像界面（组件名需带 "/"，否则 am start -n 无法解析） */
-    private static final String AVC_PACKAGE = "com.byd.avc";
-    private static final String AVC_ACTIVITY = AVC_PACKAGE + "/.AutoVideoActivity";
+    /** 凯酷原厂 360 影像应用与界面：待实车确认，空表示未确认（小窗不拉起任何应用） */
+    private static final String AVC_PACKAGE = "";
+    private static final String AVC_ACTIVITY = "";
     /** 原厂 360 界面里的左/右 2D 视角按钮 ID */
     private static final String AVC_LEFT_BUTTON = "hc_left_2d_button";
     private static final String AVC_RIGHT_BUTTON = "hc_right_2d_button";
@@ -176,7 +176,7 @@ public final class TurnCameraWindow {
     private int windowHeight;
     private int windowX;
     private int windowY;
-    /** 直连摄像头小窗（accore 取流 → SurfaceTexture 零拷贝渲染） */
+    /** 直连摄像头小窗（凯酷通道待确认，默认关闭） */
     private final TurnCameraView directView = new TurnCameraView();
     /** 当前窗口是否走直连取流；失败时回退虚拟屏镜像方案 */
     private volatile boolean directMode;
@@ -318,13 +318,13 @@ public final class TurnCameraWindow {
         // 档位优先入队，只有小窗接管期间加快档位读取，转向灯保持原频率。
         if (!queryingGear) {
             queryingGear = true;
-            AcCoreBridge.get().requestVehicleState(host, this::onVehicleState);
+            VehicleBridge.get().requestVehicleState(host, this::onVehicleState);
         }
         long now = SystemClock.elapsedRealtime();
         if (!querying && now >= nextTurnPoll) {
             nextTurnPoll = now + POLL_INTERVAL_MS;
             querying = true;
-            AcCoreBridge.get().getFeatures(host, TURN_FEATURES, this::onTurnState);
+            VehicleBridge.get().getFeatures(host, TURN_FEATURES, this::onTurnState);
         }
         main.postDelayed(pollRunnable, windowShowing || stopping || releasingPreview || reverseGear
                 ? ACTIVE_GEAR_INTERVAL_MS : POLL_INTERVAL_MS);
@@ -371,7 +371,7 @@ public final class TurnCameraWindow {
      *   1. 小窗开着时 360 任务被锁在虚拟屏，原厂倒车影像无法在主屏全屏显示；
      *   2. 转向灯熄灭关窗时 force-stop 360 进程，把正在显示的倒车全景一起杀掉。
      */
-    private void onVehicleState(boolean success, AcCoreBridge.VehicleState state) {
+    private void onVehicleState(boolean success, VehicleBridge.VehicleState state) {
         queryingGear = false;
         if (!polling) {
             return;
@@ -509,7 +509,7 @@ public final class TurnCameraWindow {
     }
 
     /**
-     * 直连方案：TextureView 的 Surface 交给 accore(shell) 打开 AVMCamera，
+     * 直连方案：TextureView 的 Surface 交给凯酷摄像头通道（待确认），
      * 摄像头画面零拷贝直出纹理，不再依赖原厂 360 界面
      */
     private boolean openDirectWindow(final int direction) {
@@ -532,7 +532,7 @@ public final class TurnCameraWindow {
                         outputSurface = new Surface(surfaceTexture);
                         CameraSurfaceProvider.setSurface(outputSurface);
                         switchDirectView(appliedDirection);
-                        AcCoreBridge.get().startCamera(activity,
+                        VehicleBridge.get().startCamera(activity,
                                 TurnCameraView.FRAME_WIDTH, TurnCameraView.FRAME_HEIGHT,
                                 (success, message) -> {
                                     if (session != directViewToken || !directMode) return;
@@ -734,7 +734,7 @@ public final class TurnCameraWindow {
     }
 
     private void requestStop(Context context, int attempt) {
-        AcCoreBridge.get().stopCamera(context, (success, message) -> {
+        VehicleBridge.get().stopCamera(context, (success, message) -> {
             if (!success) {
                 Log.e(TAG, "停流未确认，暂停重新取流: " + message);
                 markIncompatible(context);
@@ -856,14 +856,14 @@ public final class TurnCameraWindow {
         }
         windowShowing = false;
         if (directMode) {
-            // 直连方案：先让 accore 停流并释放摄像头，再销毁纹理窗口
+            // 直连方案：先停流并释放摄像头，再销毁纹理窗口
             directMode = false;
             stopDirectView();
             stopHiddenAvcPreview();
             Log.i(TAG, "转向小窗（直连）已关闭");
             return;
         }
-        // 不再 force-stop 360：com.byd.avc 是 system 进程，杀进程会破坏原厂
+        // 不 force-stop 原厂 360 进程，避免破坏原厂影像服务
         // 倒车影像/转向联动的触发链（实测杀过之后挂 R 档状态机停在 Idle、
         // activity 为 null，倒车全景不再弹出）。
         // 只回收虚拟屏，让 360 任务回到主屏，随后把桌面切回前台压住它。

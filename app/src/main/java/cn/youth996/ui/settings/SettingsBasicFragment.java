@@ -152,7 +152,7 @@ public class SettingsBasicFragment extends Fragment {
         switchTireCard.setChecked(prefs.getBoolean(KEY_TIRE_VISIBLE, true));
         switchCardsRow.setChecked(prefs.getBoolean(KEY_CARDS_ROW_VISIBLE, true));
         switchWeather.setChecked(prefs.getBoolean(KEY_WEATHER_VISIBLE, true));
-        switchCarModel.setChecked(prefs.getBoolean(KEY_CAR_MODEL_VISIBLE, true));
+        switchCarModel.setChecked(prefs.getBoolean(KEY_CAR_MODEL_VISIBLE, false /* 凯酷弱芯片：3D 车模默认关闭 */));
         buildColorSwatches();
     }
 
@@ -237,6 +237,11 @@ public class SettingsBasicFragment extends Fragment {
     }
 
     private void loadPreview(CarModelFiles.Model model) {
+        if (model == CarModelFiles.DEFAULT) {
+            // 未导入车模时不加载 three.js 页面，省内存与启动时间
+            carModelPreview.loadUrl("about:blank");
+            return;
+        }
         String color = prefs.getString(KEY_CAR_MODEL_COLOR, "");
         carModelPreview.loadUrl(CarModelFiles.page(model.id) + "&preview=1&color=" + Uri.encode(color));
     }

@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * 桌面控车卡片清单与设置存储
  *
- * 卡片清单、图标和指令均为 BYD 车控特性，
+ * 卡片清单只保留凯酷相关项（空调 / 座椅 / 门锁 / 后备箱），
  * 设置沿用现有 cards_settings，通过广播通知桌面实时刷新。
  */
 public final class CarCardStore {
@@ -35,8 +35,8 @@ public final class CarCardStore {
 
     /** 默认启用：与参考桌面初始布局一致，6 张正好两行 */
     private static final String[] DEFAULT_ENABLED = {
-            "inside_light", "window_all",
-            "window_all_vent", "moonroof", "sunshade"
+            "ac_power", "ac_compressor", "ac_cycle",
+            "ac_defrost_front", "seat_heat_driver", "seat_vent_driver"
     };
 
     private static List<CarCard> cards;
@@ -79,15 +79,8 @@ public final class CarCardStore {
         }
         List<String> ids = new ArrayList<>();
         for (String id : raw.split(",")) {
-            // 兼容合并前的旧卡片 ID
-            String mapped = id;
-            if ("inside_light_off".equals(id) || "inside_light_on".equals(id)) {
-                mapped = "inside_light";
-            } else if ("window_all_open".equals(id) || "window_all_close".equals(id)) {
-                mapped = "window_all";
-            }
-            if (!mapped.isEmpty() && !ids.contains(mapped)) {
-                ids.add(mapped);
+            if (!id.isEmpty() && !ids.contains(id) && byId(id) != null) {
+                ids.add(id);
             }
         }
         return ids;
@@ -214,59 +207,14 @@ public final class CarCardStore {
 
     private static List<CarCard> buildCards() {
         List<CarCard> list = new ArrayList<>();
-        // 灯光 / 充电
-        list.add(new CarCard("inside_light", "室内灯", "control_inside_light2.png",
-                CarCard.Action.TOGGLE_PAIR, "SET_INSIDE_LIGHT_STATE",
-                "SET_INSIDE_LIGHT_STATE_SET", 1024, new int[]{2, 1})
-                .onIcon("control_inside_light1.png"));
-        // 车窗
-        list.add(new CarCard("window_all", "全车窗", "control_window_all_open.png",
-                CarCard.Action.TOGGLE_ALL_WINDOWS, "BODYWORK_LEFT_FRONT_WINDOW",
-                "ALL_WINDOW_CTL_SET", 1024, new int[]{1, 1, 1, 1})
-                .onIcon("control_window_all_close.png"));
-        list.add(new CarCard("window_all_half", "全窗半开", "control_window_all_open.png",
-                CarCard.Action.MULTI, null, "ALL_WINDOW_CTL_SET", -1, new int[]{4, 4, 4, 4}));
-        list.add(new CarCard("window_all_vent", "全窗通风", "control_window_all_close.png",
-                CarCard.Action.MULTI, null, "ALL_WINDOW_CTL_SET", -1, new int[]{5, 5, 5, 5}));
-        // 单窗控制特性用控制码而非百分比：1=全开 2=全关（下发 100 会被车机当成半开）
-        list.add(new CarCard("window_lf", "左前车窗", "control_window_lf0.png",
-                CarCard.Action.TOGGLE_PERCENT, "BODYWORK_LEFT_FRONT_WINDOW",
-                "BODYWORK_LF_WINDOW_CTRL_SET", -1, new int[]{1, 2})
-                .onIcon("control_window_lf1.png"));
-        list.add(new CarCard("window_lr", "左后车窗", "control_window_lr0.png",
-                CarCard.Action.TOGGLE_PERCENT, "BODYWORK_LEFT_REAR_WINDOW",
-                "BODYWORK_LR_WINDOW_CTRL_SET", -1, new int[]{1, 2})
-                .onIcon("control_window_lr1.png"));
-        list.add(new CarCard("window_rf", "右前车窗", "control_window_rf0.png",
-                CarCard.Action.TOGGLE_PERCENT, "BODYWORK_RIGHT_FRONT_WINDOW",
-                "BODYWORK_RF_WINDOW_CTRL_SET", -1, new int[]{1, 2})
-                .onIcon("control_window_rf1.png"));
-        list.add(new CarCard("window_rr", "右后车窗", "control_window_rr0.png",
-                CarCard.Action.TOGGLE_PERCENT, "BODYWORK_RIGHT_REAR_WINDOW",
-                "BODYWORK_RR_WINDOW_CTRL_SET", -1, new int[]{1, 2})
-                .onIcon("control_window_rr1.png"));
-        // 天窗/遮阳帘：状态用 0/1 表示开合，命令走百分比 100=全开 0=全关
-        list.add(new CarCard("moonroof", "天窗", "control_moonroof1.png",
-                CarCard.Action.TOGGLE_PERCENT, "BODYWORK_MOON_ROOF",
-                "BODYWORK_MOON_ROOF_OPEN_PERCENT_SET", -1, new int[]{100, 0})
-                .onIcon("control_moonroof0.png"));
-        list.add(new CarCard("sunshade", "遮阳帘", "control_sunshade1.png",
-                CarCard.Action.TOGGLE_PERCENT, "BODYWORK_SUNSHADE_PANEL_PERCENT",
-                "BODYWORK_SUNSHADE_PANEL_PERCENT_SET", -1, new int[]{100, 0})
-                .onIcon("control_sunshade0.png"));
-        // 灯光 / 门锁 / 后备箱
-        // 日间行车灯：实测 1=开 2=关（2 不是 0/1 布尔语义）
-        list.add(new CarCard("daylight", "日间行车灯", "control_daylight1.png",
-                CarCard.Action.TOGGLE_PAIR, "LIGHT_DAY_RUNNING_LIGHT_AUTO_STATE",
-                "LIGHT_DAY_RUNNING_LIGHT_AUTO_STATE_SET", 1024, new int[]{1, 2})
-                .onIcon("control_daylight2.png"));
+        // 门锁 / 后备箱（控制类默认不开放，信号接入并实车验证后再启用）
         list.add(new CarCard("door_lock", "主驾锁", "car_lock2.png",
                 CarCard.Action.DOOR_LOCK, "OTA_LF_DOOR_LOCK", null, -1, null)
                 .onIcon("car_lock1.png"));
         list.add(new CarCard("trunk", "后备箱", "control_trunck1.png",
                 CarCard.Action.TRUNK, "BODYWORK_LUGGAGE_DOOR", null, -1, null)
                 .onIcon("control_trunck0.png"));
-        // 空调
+        // 空调（凯酷 VHAL 可读可控，接入顺序见 VehicleBridge）
         list.add(new CarCard("ac_power", "空调开关", "control_ac_power0.png",
                 CarCard.Action.TOGGLE_BOOL, "AC_POWER_STATE", "AC_POWER_STATE_SET", 1024, null)
                 .onIcon("control_ac_power1.png"));
@@ -285,12 +233,7 @@ public final class CarCardStore {
                 CarCard.Action.TOGGLE_BOOL, "AC_DEFROST_REAR_STATE",
                 "AC_DEFROST_REAR_STATE_SET", 1024, null)
                 .onIcon("control_ac_hcs1.png"));
-        list.add(new CarCard("ac_ventilation", "空调通风", "control_ac_vent0.png",
-                CarCard.Action.TOGGLE_BOOL, "AC_VENTILATION_STATE",
-                "AC_VENTILATION_STATE_SET", 1024, null)
-                .onIcon("control_ac_vent1.png"));
-        // 座椅
-        // 座椅：实测 1=关，2=低档（3=高档）
+        // 座椅加热 / 通风（凯酷 VHAL 有对应属性）
         list.add(new CarCard("seat_vent_driver", "主驾通风", "control_seat_vent1.png",
                 CarCard.Action.TOGGLE_LEVEL, "SET_DRIVER_SEAT_VENTILATING_STATE",
                 "SET_DRIVER_SEAT_VENTILATING_STATE_SET", 1024, new int[]{2, 1}));
@@ -303,29 +246,6 @@ public final class CarCardStore {
         list.add(new CarCard("seat_heat_passenger", "副驾加热", "control_seat_vent3.png",
                 CarCard.Action.TOGGLE_LEVEL, "SET_PASSENGER_SEAT_HEATING_STATE",
                 "SET_PASSENGER_SEAT_HEATING_STATE_SET", 1024, new int[]{2, 1}));
-        // 其他
-        // 无线充电：实测 1=开 2=关（与日间行车灯相同，不是 0/1 布尔语义）
-        list.add(new CarCard("wireless_charge", "无线充电", "control_wirecharge1.png",
-                CarCard.Action.TOGGLE_PAIR, "CHARGING_CHARGE_WIRELESS_CHARGING_SWITCH",
-                "CHARGING_CHARGE_WIRELESS_CHARGING_SWITCH_SET", 1024, new int[]{1, 2})
-                .onIcon("control_wirecharge2.png"));
-        list.add(new CarCard("slope_descent", "陡坡缓降", "control_slope_descent0.png",
-                CarCard.Action.TOGGLE_BOOL, "ADAS_CMD_HDC_STATE",
-                "ADAS_CMD_HDC_SWITCH_SET", 1024, new int[]{2, 1})
-                .onIcon("control_slope_descent1.png"));
-        list.add(new CarCard("energy_feedback", "能量回馈", "control_energy_recycle1.png",
-                CarCard.Action.TOGGLE_BOOL, "SET_DR_ENERGY_FB",
-                "SET_DR_ENERGY_FB_SET", 1024, new int[]{2, 1})
-                .onIcon("control_energy_recycle2.png"));
-        // 儿童锁：2=锁止 1=解锁；该车型状态特性不回读，按本地操作状态显示
-        list.add(new CarCard("child_lock_left", "左儿童锁", "control_child_lock_left1.png",
-                CarCard.Action.TOGGLE_PAIR, "DOOR_LOCK_COMMAND_AREA_CHILDLOCK_LEFT",
-                "DOOR_LOCK_COMMAND_AREA_CHILDLOCK_LEFT_SET", 1024, new int[]{2, 1})
-                .onIcon("control_child_lock_left2.png"));
-        list.add(new CarCard("child_lock_right", "右儿童锁", "control_child_lock_right1.png",
-                CarCard.Action.TOGGLE_PAIR, "DOOR_LOCK_COMMAND_AREA_CHILDLOCK_RIGHT",
-                "DOOR_LOCK_COMMAND_AREA_CHILDLOCK_RIGHT_SET", 1024, new int[]{2, 1})
-                .onIcon("control_child_lock_right2.png"));
         return list;
     }
 }

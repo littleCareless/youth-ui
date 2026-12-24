@@ -469,16 +469,13 @@ public class SettingsThemeFragment extends Fragment {
      * 车机的 DocumentsUI 以 system uid 运行，返回结果时系统会拒绝向第三方应用
      * 授予 URI 读取权限（UriGrantsManagerService: For security reasons ...
      * use startActivityAsCaller() instead），导入时必然 SecurityException。
-     * 因此优先使用比亚迪相册（普通应用 uid），找不到时再退回 DocumentsUI。
+     * 凯酷相册包名待确认，先走 DocumentsUI，导入失败时提示用户。
      */
     private void launchDocumentPicker(ActivityResultLauncher<Intent> launcher, String mimeType) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType(mimeType);
-        ComponentName picker = findActivityByPackage(intent, "com.byd.auto_photo");
-        if (picker == null) {
-            picker = findActivityByPackage(intent, "com.android.documentsui");
-        }
+        ComponentName picker = findActivityByPackage(intent, "com.android.documentsui");
         if (picker != null) {
             intent.setComponent(picker);
         }

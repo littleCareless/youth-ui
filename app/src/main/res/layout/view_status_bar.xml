@@ -18,7 +18,7 @@
         android:orientation="horizontal"
         android:gravity="center_vertical">
 
-        <!-- 小迪语音按钮 -->
+        <!-- 语音按钮 -->
         <ImageView
             android:id="@+id/img_voice_assistant"
             android:layout_width="28dp"

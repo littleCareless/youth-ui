@@ -395,7 +395,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="提示：需要保持「轻语桌面」的无障碍服务开启；方控仅在对应车机界面生效，其他界面仍保留按键原始功能。"
+                android:text="提示：需要保持「凯酷桌面」的无障碍服务开启；方控仅在对应车机界面生效，其他界面仍保留按键原始功能。"
                 android:textSize="13sp"
                 android:textColor="@color/dark_tech_text_secondary"
                 android:lineSpacingExtra="3dp" />

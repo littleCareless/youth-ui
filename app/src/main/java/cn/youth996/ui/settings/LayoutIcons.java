@@ -28,7 +28,7 @@ final class LayoutIcons {
         paths.put("recorder", "webui/img/statusbar/statusbar_driving_recorder_0.png");
         paths.put("navigation", "webui/img/widget/automap_logo.png");
         paths.put("music", "webui/img/widget/music_cover.jpg");
-        paths.put("vehicle", "webui/img/widget/byd_song.png");
+        paths.put("vehicle", "webui/img/widget/car_ty.png");
         paths.put("tire", "webui/img/widget/car_ty.png");
         paths.put("settings", "webui/img/thumb/ico_setting.png");
         paths.put("apps", "webui/img/widget/fast_btn_all_app.png");

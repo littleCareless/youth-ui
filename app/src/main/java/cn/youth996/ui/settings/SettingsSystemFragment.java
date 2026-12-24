@@ -316,7 +316,7 @@ public class SettingsSystemFragment extends Fragment {
         if (textHomeStatus != null) {
             textHomeStatus.setText(defaultLauncher
                     ? "当前已是默认桌面"
-                    : "未设为默认桌面，开启开关后选择轻语桌面");
+                    : "未设为默认桌面，开启开关后选择凯酷桌面");
         }
 
         // 通知监听权限：模拟器/普通环境可在系统设置里手动开启；
@@ -461,192 +461,14 @@ public class SettingsSystemFragment extends Fragment {
 
     /**
      * 打开车机 ADB 开关页。
-     * <p>
-     * 车机的 ADB 开关页不对外导出，且进入时会校验 shared_prefs 里的 IS_VERIFY 标记，
-     * 未校验会立即退出。流程：写入 IS_VERIFY=1 → 结束开发工具旧进程 → 打开开发工具 →
-     * 无障碍点开「LOG控制/测试工具」页，后续开关由用户自行操作。
+     * 凯酷原厂工程/ADB 入口待实车确认，确认前只给手动引导，
+     * 不再走上游比亚迪开发工具的校验绕过流程。
      */
     private void wakeAdbPage() {
         if (getContext() == null) return;
-        final Context context = requireContext();
-
-        writeDevToolsVerifyFlag(context);
-
-        new Thread(() -> {
-            killDevToolsProcess(context);
-            try {
-                Thread.sleep(300);
-            } catch (InterruptedException ignored) {
-            }
-            if (getActivity() != null) {
-                getActivity().runOnUiThread(() -> openDevToolsAndGuide(context));
-            }
-        }).start();
-    }
-
-    /** 向 BYD 账号服务写入开发工具校验标记，跳过扫码校验，否则 LOG 页会立即退出 */
-    private void writeDevToolsVerifyFlag(Context context) {
-        try {
-            Intent save = new Intent("byd.intent.action.SAVE_FILE");
-            save.setPackage("com.byd.accountservice");
-            save.putExtra("file_path", "/data/data/com.byd.byddevelopmenttools/shared_prefs/");
-            save.putExtra("file_name", "com.byd.byddevelopmenttools.xml");
-            save.putExtra("str_value", "<map><int name=\"IS_VERIFY\" value=\"1\" /></map>");
-            context.sendBroadcast(save);
-        } catch (Exception e) {
-            Log.w("SettingsSystemFragment", "写入开发工具校验标记失败: " + e.getMessage());
-        }
-    }
-
-    /**
-     * 结束开发工具进程，否则它内存里仍缓存着 IS_VERIFY=0，LOG 页一进去就会退出。
-     * 本机 ADB 可用时直接 force-stop；无线 ADB 关闭时没有 ADB 通道，
-     * 只能先把桌面窗口临时改成不透明，让被它挡住的开发工具退到后台再交给 ActivityManager 回收。
-     */
-    private void killDevToolsProcess(Context context) {
-        if (killDevToolsByAdb(context)) return;
-
-        final Activity activity = getActivity();
-        if (activity == null) {
-            killDevToolsInBackground(context);
-            return;
-        }
-        final java.util.concurrent.atomic.AtomicReference<WindowManager.LayoutParams> original =
-                new java.util.concurrent.atomic.AtomicReference<>();
-        activity.runOnUiThread(() -> {
-            Window window = activity.getWindow();
-            WindowManager.LayoutParams saved = new WindowManager.LayoutParams();
-            saved.copyFrom(window.getAttributes());
-            original.set(saved);
-            setWindowOpaque(window);
-        });
-        // 等窗口管理器把桌面重新判定为不透明窗口，开发工具才会退出可见状态
-        try {
-            Thread.sleep(600);
-        } catch (InterruptedException ignored) {
-        }
-        killDevToolsInBackground(context);
-        activity.runOnUiThread(() -> {
-            WindowManager.LayoutParams params = original.get();
-            if (params != null) activity.getWindow().setAttributes(params);
-        });
-    }
-
-    /** 桌面窗口带状态栏透明标志，会一直把开发工具算作可见进程；临时去掉后才能被后台回收 */
-    private static void setWindowOpaque(Window window) {
-        WindowManager.LayoutParams params = window.getAttributes();
-        params.flags &= ~(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
-                | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
-        params.flags |= WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-        params.format = PixelFormat.OPAQUE;
-        window.setAttributes(params);
-    }
-
-    private static void killDevToolsInBackground(Context context) {
-        try {
-            ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-            if (manager != null) manager.killBackgroundProcesses("com.byd.byddevelopmenttools");
-        } catch (RuntimeException e) {
-            Log.w("SettingsSystemFragment", "结束开发工具进程失败: " + e.getMessage());
-        }
-    }
-
-    /** 本机 ADB 已授权时直接 force-stop，返回是否已经结束进程 */
-    private boolean killDevToolsByAdb(Context context) {
-        try (java.net.Socket probe = new java.net.Socket()) {
-            probe.connect(new java.net.InetSocketAddress("127.0.0.1", 5555), 400);
-        } catch (Exception ignored) {
-            return false;
-        }
-
-        final java.util.concurrent.atomic.AtomicBoolean killed =
-                new java.util.concurrent.atomic.AtomicBoolean();
-        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
-        try {
-            new AdbProtocolClient(context, "127.0.0.1", 5555).executeShellCommands(
-                    new String[]{"am force-stop com.byd.byddevelopmenttools"},
-                    new AdbProtocolClient.AdbCallback() {
-                        @Override
-                        public void onConnectionSuccess() {
-                        }
-
-                        @Override
-                        public void onConnectionFailed(String error) {
-                            latch.countDown();
-                        }
-
-                        @Override
-                        public void onCommandExecuted(boolean success, String output) {
-                            killed.set(success);
-                            latch.countDown();
-                        }
-
-                        @Override
-                        public void onPermissionGranted() {
-                        }
-                    });
-            latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
-        } catch (Exception e) {
-            Log.w("SettingsSystemFragment", "结束开发工具进程失败: " + e.getMessage());
-        }
-        return killed.get();
-    }
-
-    private void openDevToolsAndGuide(Context context) {
-        try {
-            Intent devTools = new Intent("android.byd.intent.action.BYD_DEVELOPMENT_TOOLS");
-            devTools.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(devTools);
-        } catch (Exception e) {
-            Log.w("SettingsSystemFragment", "打开开发工具失败: " + e.getMessage());
-            dialAdbVerifyCode();
-            return;
-        }
-        autoNavigateToAdbSwitch();
-    }
-
-    /** 用无障碍打开开发工具里的「LOG控制/测试工具」页；页面内的开关由用户自行操作 */
-    private void autoNavigateToAdbSwitch() {
-        final YouthAccessibilityService service = YouthAccessibilityService.getInstance();
-        if (service == null) {
-            if (getContext() != null) {
-                Toast.makeText(requireContext(), "请点「LOG控制/测试工具」进入 ADB 开关页",
-                        Toast.LENGTH_LONG).show();
-            }
-            return;
-        }
-        new Thread(() -> {
-            try {
-                Thread.sleep(600);
-                if (service.hasNodeText("LOG控制开关")) return;
-                if (!clickByText(service, "LOG控制/测试工具", 16)) {
-                    Log.w("SettingsSystemFragment", "无障碍：未找到开发工具入口");
-                }
-            } catch (InterruptedException ignored) {
-            }
-        }).start();
-    }
-
-    private boolean clickByText(YouthAccessibilityService service, String text, int attempts)
-            throws InterruptedException {
-        for (int i = 0; i < attempts; i++) {
-            if (service.findAndClickNodeByText(text)) return true;
-            Thread.sleep(300);
-        }
-        return false;
-    }
-
-    private void dialAdbVerifyCode() {
-        try {
-            Intent dial = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:*#91532547#*"));
-            dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(dial);
-        } catch (Exception e) {
-            if (getContext() != null) {
-                Toast.makeText(requireContext(), "当前车型不支持，请手动打开开发工具",
-                        Toast.LENGTH_LONG).show();
-            }
-        }
+        Toast.makeText(requireContext(),
+                "凯酷 ADB 入口尚未确认，请先在原厂设置/工程模式中手动开启 ADB 调试",
+                Toast.LENGTH_LONG).show();
     }
 
     private void openHomeSettings() {

@@ -64,3 +64,6 @@ keystore/
 
 # Release output
 dist/
+
+# Local machine config
+local.properties

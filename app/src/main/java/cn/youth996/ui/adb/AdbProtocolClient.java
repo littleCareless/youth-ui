@@ -325,7 +325,7 @@ public class AdbProtocolClient {
     }
 
     /**
-     * 重启桌面（多轮重试机制，参考BYD Launcher）
+     * 重启桌面（多轮重试机制，参考原厂桌面）
      */
     private void restartDesktopWithRetry(String packageName, AdbCallback callback) {
         executor.execute(() -> {
@@ -556,7 +556,7 @@ public class AdbProtocolClient {
             String listenerService = packageName + "/" + packageName + ".service.MediaNotificationListenerService";
             output.append("【通知监听器】目标服务: " + listenerService + "\n");
             
-            // 方法1：使用 cmd notification allow_listener（Android 9+，比亚迪车机可能支持）
+            // 方法1：使用 cmd notification allow_listener（Android 9+）
             output.append("\n【方法1】使用 cmd notification 命令...\n");
             executeCommandAndReport(
                 "cmd notification allow_listener " + listenerService,

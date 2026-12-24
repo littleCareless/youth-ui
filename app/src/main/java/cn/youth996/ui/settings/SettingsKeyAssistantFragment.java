@@ -213,7 +213,7 @@ public class SettingsKeyAssistantFragment extends Fragment {
         }
         // 复用自动化播报链路，试听到的就是任务触发时的实际效果（含播报声道）
         AutomationEngine.get(requireContext())
-                .preview("你好，我是轻语桌面，这是当前的语音播报效果");
+                .preview("你好，我是凯酷桌面，这是当前的语音播报效果");
     }
 
     private void renderKeyRows() {

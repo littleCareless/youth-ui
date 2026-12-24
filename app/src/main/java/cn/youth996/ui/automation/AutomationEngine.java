@@ -23,7 +23,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import cn.youth996.ui.core.MainActivity;
-import cn.youth996.ui.carcontrol.AcCoreBridge;
+import cn.youth996.ui.carcontrol.VehicleBridge;
 import cn.youth996.ui.carcontrol.CarCard;
 import cn.youth996.ui.carcontrol.CarCardState;
 import cn.youth996.ui.carcontrol.CarCardStore;
@@ -33,9 +33,9 @@ import cn.youth996.ui.carcontrol.CarCardStore;
  *
  * 周期性读取任务条件，在「不满足 → 满足」的上升沿执行动作组。
  * 条件来源：
- * - feature：AcCoreBridge.getFeature（车机特性值）
- * - vehicle：AcCoreBridge.requestVehicleState（档位/电量/门锁/胎压等快照）
- * - adas：AcCoreBridge.requestAdasState（LCC/智能领航状态）
+ * - feature：VehicleBridge.getFeature（车机特性值）
+ * - vehicle：VehicleBridge.requestVehicleState（档位/油量/门锁/胎压等快照）
+ * - adas：VehicleBridge.requestAdasState（LCC/智能领航状态）
  */
 public final class AutomationEngine {
 
@@ -241,7 +241,7 @@ public final class AutomationEngine {
         final boolean fetchVehicle = needVehicle;
         final boolean fetchAdas = needAdas;
         if (fetchVehicle) {
-            AcCoreBridge.get().requestVehicleState(context, (success, state) ->
+            VehicleBridge.get().requestVehicleState(context, (success, state) ->
                     loadAdasState(task, fetchAdas, success ? state : null, callback));
         } else {
             loadAdasState(task, fetchAdas, null, callback);
@@ -249,18 +249,18 @@ public final class AutomationEngine {
     }
 
     private void loadAdasState(AutomationTask task, boolean needAdas,
-                               AcCoreBridge.VehicleState vehicle, OutcomeCallback callback) {
+                               VehicleBridge.VehicleState vehicle, OutcomeCallback callback) {
         if (!needAdas) {
             evaluateAt(task, 0, new ArrayList<>(), vehicle, null, new EvalState(), callback);
             return;
         }
-        AcCoreBridge.get().requestAdasState(context, (success, adas) ->
+        VehicleBridge.get().requestAdasState(context, (success, adas) ->
                 evaluateAt(task, 0, new ArrayList<>(), vehicle, success ? adas : null,
                         new EvalState(), callback));
     }
 
     private void evaluateAt(AutomationTask task, int index, List<Boolean> results,
-                            AcCoreBridge.VehicleState state, AcCoreBridge.AdasState adas,
+                            VehicleBridge.VehicleState state, VehicleBridge.AdasState adas,
                             EvalState eval, OutcomeCallback callback) {
         if (index >= task.conditions.size()) {
             boolean matched = combine(task.logic, results);
@@ -285,7 +285,7 @@ public final class AutomationEngine {
             evaluateAt(task, index + 1, results, state, adas, eval, callback);
             return;
         }
-        AcCoreBridge.get().getFeature(context, condition.key, (success, value, message) -> {
+        VehicleBridge.get().getFeature(context, condition.key, (success, value, message) -> {
             boolean matched;
             if (success) {
                 matched = compare(value, condition.op, condition.value);
@@ -299,7 +299,7 @@ public final class AutomationEngine {
     }
 
     /** ADAS 状态取值；无法判断时标记为未知 */
-    private int adasValue(AcCoreBridge.AdasState state, String key, EvalState eval) {
+    private int adasValue(VehicleBridge.AdasState state, String key, EvalState eval) {
         if (state == null) {
             eval.known = false;
             return -1;
@@ -315,19 +315,9 @@ public final class AutomationEngine {
         return -1;
     }
 
-    /**
-     * 车机不可回读的开关特性（如室内灯）用桌面卡片缓存的开关状态代替，
-     * 取值按车机语义：开=2、关=1。
-     */
+    /** 凯酷信号未接入时不可回读的开关特性恒为未知，不用本地缓存造假。 */
     private int cachedFeatureValue(String key) {
-        if (!"SET_INSIDE_LIGHT_STATE".equals(key)) {
-            return -1;
-        }
-        CarCard card = CarCardStore.byId("inside_light");
-        if (card == null) {
-            return -1;
-        }
-        return CarCardState.isActive(card) ? 2 : 1;
+        return -1;
     }
 
     private boolean combine(String logic, List<Boolean> results) {
@@ -368,17 +358,17 @@ public final class AutomationEngine {
         }
     }
 
-    private int vehicleValue(AcCoreBridge.VehicleState state, String key) {
+    private int vehicleValue(VehicleBridge.VehicleState state, String key) {
         if (state == null) {
             return -1;
         }
         switch (key) {
             case "gear":
                 return state.gear;
-            case "elec":
-                return state.elecPercent;
+            case "fuel":
+                return state.fuelPercent;
             case "range":
-                return state.elecRange >= 0 ? state.elecRange : state.fuelRange;
+                return state.fuelRange;
             case "lock":
                 return state.lock;
             case "tpfl":
@@ -419,22 +409,22 @@ public final class AutomationEngine {
                         Math.max(0, action.delayMs));
                 return;
             case "feature":
-                AcCoreBridge.get().setFeature(context, action.key, action.value,
+                VehicleBridge.get().setFeature(context, action.key, action.value,
                         (success, message) -> executeAction(task, index + 1, done));
                 return;
             case "trunk":
-                AcCoreBridge.get().controlTrunk(context, action.value == 1,
+                VehicleBridge.get().controlTrunk(context, action.value == 1,
                         (success, message) -> executeAction(task, index + 1, done));
                 return;
             case "windows":
                 // 全部车窗：1=全开 2=全关 4=半开 5=通风，四个车窗下发同一目标值
                 int code = action.value;
-                AcCoreBridge.get().controlAllWindows(context,
+                VehicleBridge.get().controlAllWindows(context,
                         new int[]{code, code, code, code},
                         (success, message) -> executeAction(task, index + 1, done));
                 return;
             case "lock":
-                AcCoreBridge.get().setDoorLock(context, action.value == 1,
+                VehicleBridge.get().setDoorLock(context, action.value == 1,
                         (success, message) -> executeAction(task, index + 1, done));
                 return;
             case "tts":

@@ -69,7 +69,7 @@ public final class DesktopLayoutSettings {
         DEFAULT_ITEMS.put(SECTION_STATUS, Collections.unmodifiableList(Arrays.asList(
                 new Item("voice", "语音助手"),
                 new Item("gear", "档位"),
-                new Item("battery", "电量续航"),
+                new Item("battery", "油量续航"),
                 new Item("lyric", "歌词"),
                 new Item(ITEM_SPACER, "弹性间隔"),
                 new Item("wifi", "WiFi"),
@@ -136,6 +136,7 @@ public final class DesktopLayoutSettings {
     /** 原车数据组件默认关闭：默认状态栏已经比较满，需要的用户在自定义页里开启 */
     private static final java.util.Set<String> DEFAULT_HIDDEN_STATUS =
             Collections.unmodifiableSet(new java.util.HashSet<>(Arrays.asList(
+                    "voice", "recorder",
                     "temp_out", "temp_ac", "pm25", "altitude", "slope",
                     "date", "weekday", "lunar",
                     "headlight", "high_beam", "daytime_light", "turn_light",
@@ -272,7 +273,7 @@ public final class DesktopLayoutSettings {
         }
         if (SECTION_STATUS.equals(section) && raw != null && !raw.isEmpty()
                 && !Arrays.asList(raw.split(",")).contains("lyric")) {
-            // 老配置里还没有「歌词」：插到电量后面，保持灵动岛原来的位置
+            // 老配置里还没有「歌词」：插到油量后面，保持灵动岛原来的位置
             int index = merged.indexOf("battery");
             merged.remove("lyric");
             merged.add(index >= 0 ? index + 1 : merged.size(), "lyric");

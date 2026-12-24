@@ -673,7 +673,7 @@
 		setupDoor('fr', part('doorFR'), part('winFR'), true);
 		var left = part('doorRL'), right = part('doorRR');
 		var winL = part('winRL'), winR = part('winRR');
-		// 元 PLUS 等车模含镜像门板，按对应玻璃所在侧校正。
+		// 部分车模含镜像门板，按对应玻璃所在侧校正。
 		if (winL.length && winR.length && sideOf(winL) !== sideOf(winR)) {
 			var sides = splitBySide(left.concat(right), sideOf(winL));
 			left = sides.own;

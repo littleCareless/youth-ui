@@ -264,7 +264,7 @@ public class CastService extends Service {
         }
         Notification notification = builder
                 .setSmallIcon(R.drawable.ic_cast_notification)
-                .setContentTitle("轻语投屏")
+                .setContentTitle("凯酷投屏")
                 .setContentText("正在投屏到车机")
                 .setOngoing(true)
                 .build();
@@ -389,7 +389,7 @@ public class CastService extends Service {
         if (manager == null) {
             return;
         }
-        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "轻语投屏",
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "凯酷投屏",
                 NotificationManager.IMPORTANCE_LOW);
         manager.createNotificationChannel(channel);
     }

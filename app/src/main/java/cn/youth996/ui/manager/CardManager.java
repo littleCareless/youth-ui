@@ -347,7 +347,7 @@ public class CardManager {
         ImageView imgCar = vehicleControlCard.findViewById(R.id.img_car);
         
         try {
-            InputStream is = activity.getAssets().open("webui/img/widget/byd_song.png");
+            InputStream is = activity.getAssets().open("webui/img/widget/car_ty.png");
             Bitmap bitmap = BitmapFactory.decodeStream(is);
             imgCar.setImageBitmap(bitmap);
             clearTint(imgCar);
@@ -929,7 +929,7 @@ public class CardManager {
      * 原始全是白底透明的单色 PNG，在浅色卡片上几乎看不见；深色模式下同理。
      * 统一用 Android 官方 DayNight 语义色染成"深色 or 白色"即可。
      *
-     * 彩色 bitmap（automap_logo / byd_song / music_cover / car_ty）**不要**调这个方法，
+     * 彩色 bitmap（automap_logo / music_cover / car_ty）**不要**调这个方法，
      * 彩色图不需要 PorterDuff 覆盖，直接 setImageBitmap 后 clearColorFilter 即可。
      */
     private void applyMonochromeTint(ImageView imageView) {

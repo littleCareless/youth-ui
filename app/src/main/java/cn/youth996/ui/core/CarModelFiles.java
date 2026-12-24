@@ -30,9 +30,9 @@ import java.util.concurrent.ConcurrentHashMap;
 /** 只向本地车模页面提供固定资源和已导入的单文件 GLB，不向 WebView 开放文件系统。 */
 public final class CarModelFiles {
     private static final String ORIGIN = "https://appassets.androidplatform.net/car/";
-    private static final String BUILTIN = "webui/model/比亚迪元Plus-2022_510Km（全联动）.glb";
     private static final int LIMIT = 32 * 1024 * 1024;
-    private static final String DEFAULT_NAME = "元 PLUS · 内置车模";
+    /** 凯酷版不内置车模（原上游内置比亚迪车型模型已移除，省约 4.8 MiB 包体积） */
+    private static final String DEFAULT_NAME = "未导入车模";
 
     private CarModelFiles() {}
 
@@ -50,7 +50,8 @@ public final class CarModelFiles {
         }
     }
 
-    public static final Model DEFAULT = new Model("default", DEFAULT_NAME, "", null, false);
+    public static final Model DEFAULT = new Model("default", DEFAULT_NAME,
+            "可导入 .glb 车模（最大 32 MB）；车机性能有限，建议保持关闭", null, false);
     private static final ConcurrentHashMap<String, Model> previews = new ConcurrentHashMap<>();
 
     private static SharedPreferences prefs(Context context) {
@@ -312,8 +313,8 @@ public final class CarModelFiles {
                                     app.getAssets().open("webui/" + path));
                         case "model.glb":
                             String id = uri.getQueryParameter("model");
-                            InputStream stream = DEFAULT.id.equals(id) ? app.getAssets().open(BUILTIN)
-                                    : new FileInputStream(file(app, id == null ? "" : id));
+                            // 未导入时 file() 抛异常走 404，页面保持空白，不加载任何内置模型
+                            InputStream stream = new FileInputStream(file(app, id == null ? "" : id));
                             return new WebResourceResponse("model/gltf-binary", null, stream);
                     }
                 } catch (IOException | IllegalArgumentException ignored) {

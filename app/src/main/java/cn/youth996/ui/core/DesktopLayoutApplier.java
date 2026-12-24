@@ -272,7 +272,7 @@ public final class DesktopLayoutApplier {
                 case "music_toggle":
                     return R.id.btn_music_toggle;
                 case "car_settings":
-                    return R.id.btn_byd_settings;
+                    return R.id.btn_car_settings;
                 case "apps_toggle":
                     return R.id.btn_show_apps;
                 default:

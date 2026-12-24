@@ -34,7 +34,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="轻语桌面"
+                android:text="凯酷桌面"
                 android:textSize="24sp"
                 android:textColor="@color/dark_tech_text"
                 android:textStyle="bold"
@@ -46,7 +46,7 @@
                 android:id="@+id/text_version"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="版本 1.0.4"
+                android:text="版本 1.1.0-k5"
                 android:textSize="15sp"
                 android:textColor="@color/dark_tech_text_secondary"
                 android:gravity="center"
@@ -71,7 +71,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="轻语桌面是一款基于Android平台开发的现代化车机桌面系统，为用户提供流畅、美观、实用的桌面体验。"
+                android:text="凯酷桌面是面向悦达起亚 K5 凯酷（2021款）Android 9 车机的第三方桌面，基于开源项目 youth-ui 修改（Apache-2.0）。车辆信号尚未接入，空调/胎压/油量等车况功能暂不可用，不显示假数据。"
                 android:textSize="15sp"
                 android:textColor="@color/dark_tech_text_secondary"
                 android:lineSpacingExtra="4dp"
@@ -176,7 +176,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="空调控制面板"
+                    android:text="地图与音乐双栏（高德/百度地图）"
                     android:textSize="15sp"
                     android:textColor="@color/dark_tech_text" />
             </LinearLayout>
@@ -278,7 +278,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="© 2024 轻语桌面"
+                android:text="基于 YouTH996/youth-ui 修改 · Apache-2.0"
                 android:textSize="13sp"
                 android:textColor="@color/dark_tech_text_secondary"
                 android:gravity="center" />

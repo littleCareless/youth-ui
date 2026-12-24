@@ -12,7 +12,7 @@ import androidx.annotation.NonNull;
 
 import cn.youth996.ui.adb.AdbAuthorizationKeeper;
 import cn.youth996.ui.automation.AutomationEngine;
-import cn.youth996.ui.carcontrol.AcCoreBridge;
+import cn.youth996.ui.carcontrol.VehicleBridge;
 import cn.youth996.ui.carcontrol.CarFeatureBridge;
 import cn.youth996.ui.core.FloatingWindowManager;
 import cn.youth996.ui.core.MainActivity;
@@ -39,7 +39,7 @@ public class YouthApp extends Application {
     /**
      * 启用桌面入口别名。
      *
-     * 比亚迪系统安装器会拦截清单中 enabled 且带 CATEGORY_HOME 的组件，
+     * 部分车机系统安装器会拦截清单中 enabled 且带 CATEGORY_HOME 的组件，
      * 因此该别名在清单里必须是 disabled 状态；安装完成后在运行时启用，
      * 以便 Home 键、默认桌面角色和系统“默认应用”列表能正常识别。
      */
@@ -99,7 +99,7 @@ public class YouthApp extends Application {
 
     /** 息屏后进程可能还在，系统服务和显示窗口却已经换过。主线程只发起刷新，不抢前台。 */
     public static void onScreenWake(Context app) {
-        AcCoreBridge.get().onScreenWake();
+        VehicleBridge.get().onScreenWake();
         CarFeatureBridge.get().refreshConnection(app);
         MediaNotificationListenerService music = MediaNotificationListenerService.getInstance();
         if (music != null) music.refreshAfterWake();

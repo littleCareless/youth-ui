@@ -5,7 +5,7 @@ import android.content.Context;
 /**
  * 控车卡片点击后的指令分发
  *
- * 优先走 accore（ADB shell）通道，车机不允许时退回应用进程内的 BYDAutoManager。
+ * 统一走 VehicleBridge（凯酷 VHAL 通道，信号未接入时返回失败）。
  * 开关类卡片先读取车辆状态，再显式下发“开/关”目标值：
  * - 布尔开关：0=关，非 0=开
  * - 百分比（天窗/遮阳帘）：>0=开，0=关，开值 100
@@ -33,7 +33,7 @@ public final class CarCardController {
             return;
         }
         final CarFeatureBridge bridge = CarFeatureBridge.get();
-        // accore 以 shell 身份运行，车控写入权限更完整，优先执行；失败再退回应用进程内通道
+        // 优先走 VehicleBridge；失败再退回应用进程内通道（当前同为占位）
         performRemote(context, card, (success, message) -> {
             if (success) {
                 callback.onResult(true, null);
@@ -155,7 +155,7 @@ public final class CarCardController {
         });
     }
 
-    // ==================== accore（ADB）主通道 ====================
+    // ==================== VehicleBridge 主通道 ====================
 
     private static void performRemote(Context context, CarCard card, Callback callback) {
         switch (card.action) {
@@ -163,7 +163,7 @@ public final class CarCardController {
                 send(context, card, card.cmdValue, callback);
                 break;
             case MULTI:
-                AcCoreBridge.get().controlAllWindows(context, card.multiValues,
+                VehicleBridge.get().controlAllWindows(context, card.multiValues,
                         callback::onResult);
                 break;
             case TOGGLE_BOOL:
@@ -193,7 +193,7 @@ public final class CarCardController {
             send(context, card, pairTarget(card), callback);
             return;
         }
-        AcCoreBridge.get().getFeature(context, card.stateFeature, (success, value, message) -> {
+        VehicleBridge.get().getFeature(context, card.stateFeature, (success, value, message) -> {
             // 天窗/遮阳帘百分比超出 0-100 表示车机未初始化，此时下发会被忽略
             if (success && card.action == CarCard.Action.TOGGLE_PERCENT && value > 100) {
                 callback.onResult(false, MSG_SHADE_UNINITIALIZED);
@@ -209,7 +209,7 @@ public final class CarCardController {
             callback.onResult(false, "该卡片不支持此操作");
             return;
         }
-        AcCoreBridge.get().setFeature(context, card.cmdFeature, value, (success, message) -> {
+        VehicleBridge.get().setFeature(context, card.cmdFeature, value, (success, message) -> {
             if (success) {
                 applyOptimistic(card, value);
             }
@@ -326,7 +326,7 @@ public final class CarCardController {
 
     /** 全车窗：任一车窗未关则全关，否则按卡片值全开 */
     private static void toggleAllWindows(Context context, CarCard card, Callback callback) {
-        AcCoreBridge.get().getFeature(context, card.stateFeature, (success, value, message) -> {
+        VehicleBridge.get().getFeature(context, card.stateFeature, (success, value, message) -> {
             if (!success) {
                 callback.onResult(false, message != null ? message : "无法读取车窗状态");
                 return;
@@ -334,7 +334,7 @@ public final class CarCardController {
             // 车窗运动过程中状态回读仍是 0，此时以已显示的图标为准，避免连点反复执行打开
             boolean open = value <= 0 && !CarCardState.isActive(card);
             int[] target = open ? card.multiValues : new int[]{2, 2, 2, 2};
-            AcCoreBridge.get().controlAllWindows(context, target, (ok, msg) -> {
+            VehicleBridge.get().controlAllWindows(context, target, (ok, msg) -> {
                 if (ok) {
                     CarCardState.setActive(card.id, open, holdFor(card.action));
                 }
@@ -344,13 +344,13 @@ public final class CarCardController {
     }
 
     private static void toggleDoorLock(Context context, Callback callback) {
-        AcCoreBridge.get().requestVehicleState(context, (success, state) -> {
+        VehicleBridge.get().requestVehicleState(context, (success, state) -> {
             if (!success || state == null || state.lock < 0) {
                 callback.onResult(false, "无法读取门锁状态");
                 return;
             }
             boolean targetLocked = state.lock != 1;
-            AcCoreBridge.get().setDoorLock(context, targetLocked, (ok, message) -> {
+            VehicleBridge.get().setDoorLock(context, targetLocked, (ok, message) -> {
                 if (ok) {
                     CarCardState.setDoorLocked(targetLocked);
                 }
@@ -360,10 +360,10 @@ public final class CarCardController {
     }
 
     private static void toggleTrunk(Context context, CarCard card, Callback callback) {
-        AcCoreBridge.get().getFeature(context, card.stateFeature, (success, value, message) -> {
+        VehicleBridge.get().getFeature(context, card.stateFeature, (success, value, message) -> {
             // 后备箱：0=关闭，1=打开
             boolean open = !(success && value > 0);
-            AcCoreBridge.get().controlTrunk(context, open, (ok, msg) -> {
+            VehicleBridge.get().controlTrunk(context, open, (ok, msg) -> {
                 if (ok) {
                     CarCardState.setActive(card.id, open, holdFor(card.action));
                 }

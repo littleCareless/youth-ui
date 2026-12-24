@@ -24,7 +24,7 @@ import cn.youth996.ui.R;
  *
  * 与旧方案（把原厂 360 拉进虚拟屏再裁切）不同：这里只创建一个
  * TextureView 悬浮窗，把它的 SurfaceTexture 通过 ContentProvider
- * 交给 accore（shell 进程），由 accore 打开 AVMCamera 后把画面
+ * 交给凯酷摄像头通道（待确认）后把画面
  * 零拷贝直出到纹理上，桌面只负责渲染。
  *
  * 纹理内容为摄像头原始画面（1280x720），窗口按裁切区域比例显示。
@@ -38,7 +38,7 @@ public final class TurnCameraView {
     public static final int FRAME_HEIGHT = 720;
 
     public interface Listener {
-        /** 纹理可用：可以在这里把 Surface 交给 accore 启动取流 */
+        /** 纹理可用：可以在这里把 Surface 交给摄像头通道启动取流 */
         void onSurfaceReady(SurfaceTexture surfaceTexture);
 
         /** 纹理销毁（窗口关闭或系统重建），需要停止取流 */

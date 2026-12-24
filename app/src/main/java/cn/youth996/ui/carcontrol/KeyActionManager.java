@@ -56,11 +56,10 @@ public final class KeyActionManager {
     private static final String ACTION_NONE = "NONE";
 
     private static final int MIN_TEMP = 17;
-    private static final int MAX_TEMP = 33;
+    private static final int MAX_TEMP = 27; // 凯酷设定温度上限 27℃（另有 LO/HI）
     private static final int MIN_WIND = 0;
-    private static final int MAX_WIND = 7;
+    private static final int MAX_WIND = 8; // 凯酷风量 UI 上限 8
 
-    private static final String AVC_VIEW_ID_PREFIX = "com.byd.avc:id/";
 
     /** 方向盘按键定义 */
     public static final class KeyDefinition {
@@ -129,7 +128,6 @@ public final class KeyActionManager {
         addAction("系统操作", "最近任务", "SYSBTN|RECENTS");
         addAction("系统操作", "快速截屏", "SYSBTN|SCREENSHOT");
         addAction("系统操作", "息屏", "SYSBTN|SCREENOFF");
-        addAction("语音助手", "唤醒小迪", "VOICE");
         addAction("音乐控制", "播放/暂停", "MUSIC|TOGGLE");
         addAction("音乐控制", "上一首", "MUSIC|PREVIOUS");
         addAction("音乐控制", "下一首", "MUSIC|NEXT");
@@ -138,10 +136,6 @@ public final class KeyActionManager {
         addAction("空调控制", "温度 -", "AC|TEMP_DOWN");
         addAction("空调控制", "风量 +", "AC|WIND_UP");
         addAction("空调控制", "风量 -", "AC|WIND_DOWN");
-        addAction("全景影像", "前视", "AVC|FRONT");
-        addAction("全景影像", "后视", "AVC|BACK");
-        addAction("全景影像", "左视", "AVC|LEFT");
-        addAction("全景影像", "右视", "AVC|RIGHT");
         addAction("打开应用", "选择应用…", "OPENAPP_PICK");
     }
 
@@ -244,7 +238,7 @@ public final class KeyActionManager {
     public KeyActionManager(YouthAccessibilityService service) {
         this.service = service;
         // 空调状态由核心服务轮询，提前启动避免首次按键时状态为空
-        AcCoreBridge.get().ensureStarted(service);
+        VehicleBridge.get().ensureStarted(service);
     }
 
     /**
@@ -415,17 +409,11 @@ public final class KeyActionManager {
             case "SYSBTN":
                 executeSystemButton(value);
                 break;
-            case "VOICE":
-                wakeVoiceAssistant();
-                break;
             case "MUSIC":
                 executeMusic(value);
                 break;
             case "AC":
                 executeAc(value);
-                break;
-            case "AVC":
-                executeAvc(value);
                 break;
             case "OPENAPP":
                 launchApp(value);
@@ -449,9 +437,11 @@ public final class KeyActionManager {
                 }
                 break;
             case "SCREENSHOT":
-                // 发送比亚迪系统截屏广播
-                sendBroadcast(new Intent("com.byd.action.screenshot_from_voice"),
-                        "com.android.permission.screenshot_from_voice");
+                // Android 9+ 无障碍全局截屏（凯酷车机为 Android 9）
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    service.performGlobalAction(
+                            AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT);
+                }
                 break;
             case "SCREENOFF": {
                 // 优先使用无障碍息屏，避免依赖 ADB
@@ -525,8 +515,8 @@ public final class KeyActionManager {
     }
 
     private void executeAc(String value) {
-        AcCoreBridge bridge = AcCoreBridge.get();
-        AcCoreBridge.AcState state = bridge.getLastState();
+        VehicleBridge bridge = VehicleBridge.get();
+        VehicleBridge.AcState state = bridge.getLastState();
         switch (value) {
             case "POWER": {
                 if (state == null || state.power < 0) {
@@ -574,39 +564,11 @@ public final class KeyActionManager {
     }
 
     private void sendAcValue(String key, int value) {
-        AcCoreBridge.get().setValue(service, key, value, (success, message, state) -> {
+        VehicleBridge.get().setValue(service, key, value, (success, message, state) -> {
             if (!success) {
                 Log.w(TAG, "空调指令失败: " + key + "=" + value + ", " + message);
             }
         });
-    }
-
-    private void executeAvc(String value) {
-        String[] candidates;
-        switch (value) {
-            case "FRONT":
-                candidates = new String[]{"hc_front_2d_button", "hc_front_wide_2d_button"};
-                break;
-            case "BACK":
-                candidates = new String[]{"hc_back_2d_button", "hc_back_wide_2d_button"};
-                break;
-            case "LEFT":
-                candidates = new String[]{"hc_left_2d_button"};
-                break;
-            case "RIGHT":
-                candidates = new String[]{"hc_right_2d_button"};
-                break;
-            default:
-                return;
-        }
-        for (String id : candidates) {
-            if (service.clickButtonWithId(AVC_VIEW_ID_PREFIX + id)
-                    || service.clickButtonWithId(id)) {
-                return;
-            }
-        }
-        Log.d(TAG, "全景视角按钮未命中: " + String.join("/", candidates)
-                + ", 活动窗口=" + service.getActiveWindowPackage());
     }
 
     private void launchApp(String packageName) {
@@ -621,25 +583,6 @@ public final class KeyActionManager {
             }
         } catch (Exception e) {
             Log.w(TAG, "启动应用失败: " + e.getMessage());
-        }
-    }
-
-    private void sendBroadcast(Intent intent, String permission) {
-        try {
-            service.sendBroadcast(intent, permission);
-        } catch (Exception e) {
-            Log.w(TAG, "发送广播失败: " + e.getMessage());
-        }
-    }
-
-    /** 唤醒比亚迪语音助手（小迪） */
-    private void wakeVoiceAssistant() {
-        Intent intent = new Intent("com.intent.action.StartVoice_From_Launcher");
-        intent.setPackage("com.byd.autovoice");
-        try {
-            service.sendBroadcast(intent);
-        } catch (Exception e) {
-            Log.w(TAG, "唤醒语音助手失败: " + e.getMessage());
         }
     }
 

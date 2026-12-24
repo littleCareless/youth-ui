@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Locale;
 
 import cn.youth996.ui.R;
-import cn.youth996.ui.carcontrol.AcCoreBridge;
+import cn.youth996.ui.carcontrol.VehicleBridge;
 import cn.youth996.ui.manager.ThemeManager;
 import cn.youth996.ui.manager.WeatherManager;
 
@@ -386,9 +386,9 @@ public final class StatusBarExtraViews {
         if (names.isEmpty()) {
             return;
         }
-        // 普通应用进程直连车控服务没有权限，统一走 accore（ADB）通道批量读取
+        // 统一走 VehicleBridge 批量读取，信号未接入时返回不可用
         final Context appContext = context.getApplicationContext();
-        AcCoreBridge.get().getFeatures(appContext, names.toArray(new String[0]),
+        VehicleBridge.get().getFeatures(appContext, names.toArray(new String[0]),
                 (success, values) -> {
                     if (!success || values == null) {
                         return;
@@ -408,7 +408,7 @@ public final class StatusBarExtraViews {
 
     // ==================== 灯光状态 ====================
 
-    /** 只对已开启的灯光组件读特性，转向灯语义按 BYD 枚举（1=左 2=右 3=双闪）解析 */
+    /** 只对已开启的灯光组件读特性，转向灯语义待凯酷信号确认后对齐 */
     private static void requestLightValues() {
         Context context = null;
         for (WeakReference<View> reference : ROOTS) {
@@ -443,7 +443,7 @@ public final class StatusBarExtraViews {
         if (names.isEmpty()) {
             return;
         }
-        AcCoreBridge.get().getFeatures(context.getApplicationContext(),
+        VehicleBridge.get().getFeatures(context.getApplicationContext(),
                 names.toArray(new String[0]),
                 (success, values) -> {
                     if (!success || values == null) {

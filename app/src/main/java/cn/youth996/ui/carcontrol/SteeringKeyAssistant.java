@@ -14,8 +14,9 @@ import cn.youth996.ui.core.YouthAccessibilityService;
  *   - 空调方控：在原车空调界面下，音量±调节温度，上一首/下一首调节风量；
  *   - 360影像方控：在 360 全景界面下，方向盘按键切换前/后/左/右视角。
  *
- * 逻辑：读取车辆当前状态后按 ±1 相对调节，再通过 BYD 私有通道下发。
- * 本应用对应使用 {@link AcCoreBridge}（accore 特权通道，失败时自动语音广播兜底）。
+ * 逻辑：读取车辆当前状态后按 ±1 相对调节，再通过 {@link VehicleBridge} 下发。
+ * 凯酷原厂空调/360 应用包名待实车确认，确认前界面判断恒为 false，
+ * 方控不拦截任何按键，保留原车默认行为。
  *
  * 只有在对应界面生效，其他界面不拦截按键，避免影响正常媒体控制。
  */
@@ -27,15 +28,14 @@ public final class SteeringKeyAssistant {
     public static final String KEY_AC_MODE = "system_ac_keyhelper_mode";
     public static final String KEY_AVC_MODE = "system_avc_keyhelper_mode";
 
-    private static final String AC_PACKAGE = "com.byd.airconditioning";
-    private static final String AVC_PACKAGE = "com.byd.avc";
-    private static final String AVC_VIEW_ID_PREFIX = AVC_PACKAGE + ":id/";
+    /** 凯酷原厂空调应用包名：待实车确认，空表示未确认（方控不生效） */
+    private static final String AC_PACKAGE = "";
 
-    /** 与桌面空调面板保持一致：温度 17-33，风量 0-7 */
+    /** 与桌面空调面板保持一致：温度 17-27，风量 0-8 */
     private static final int MIN_TEMP = 17;
-    private static final int MAX_TEMP = 33;
+    private static final int MAX_TEMP = 27;
     private static final int MIN_WIND = 0;
-    private static final int MAX_WIND = 7;
+    private static final int MAX_WIND = 8;
 
     /** 尚未读到车辆状态时的调整基准（与桌面空调面板默认值一致） */
     private static final int DEFAULT_TEMP = 26;
@@ -151,27 +151,27 @@ public final class SteeringKeyAssistant {
     }
 
     private boolean isAirConditioningForeground() {
-        return AC_PACKAGE.equals(foregroundPackage)
-                || (foregroundPackage != null && foregroundPackage.contains("airconditioning"));
+        return !AC_PACKAGE.isEmpty() && AC_PACKAGE.equals(foregroundPackage);
     }
 
     /** 空调界面判断：前台包名之外再查一次窗口列表，避免漏掉窗口状态事件 */
     private boolean isAcInterfaceVisible() {
-        return isAirConditioningForeground() || service.isWindowVisible(AC_PACKAGE);
+        return isAirConditioningForeground()
+                || (!AC_PACKAGE.isEmpty() && service.isWindowVisible(AC_PACKAGE));
     }
 
     // ==================== 空调方控 ====================
 
     /** 进入空调界面时同步一次真实状态，后续按键基于该状态做相对调节 */
     private void refreshAcState() {
-        AcCoreBridge.get().requestState(service, (success, message, state) -> {
+        VehicleBridge.get().requestState(service, (success, message, state) -> {
             if (success && state != null) {
                 applyAcState(state);
             }
         });
     }
 
-    private void applyAcState(AcCoreBridge.AcState state) {
+    private void applyAcState(VehicleBridge.AcState state) {
         if (state == null) {
             return;
         }
@@ -185,7 +185,7 @@ public final class SteeringKeyAssistant {
 
     private void performAcCommand(int command) {
         // 优先使用核心服务最近一次轮询到的状态（桌面/全局栏会持续刷新）
-        applyAcState(AcCoreBridge.get().getLastState());
+        applyAcState(VehicleBridge.get().getLastState());
         if (cachedTemp < MIN_TEMP) {
             cachedTemp = DEFAULT_TEMP;
         }
@@ -241,7 +241,7 @@ public final class SteeringKeyAssistant {
 
     private void sendAcValue(String key, int value) {
         Log.i(TAG, "空调方控: " + key + "=" + value);
-        AcCoreBridge.get().setValue(service, key, value, (success, message, state) -> {
+        VehicleBridge.get().setValue(service, key, value, (success, message, state) -> {
             if (!success) {
                 Log.w(TAG, "空调方控下发失败: " + key + "=" + value + ", " + message);
                 // 下发失败时回读真实状态，撤销本地乐观值
@@ -257,43 +257,10 @@ public final class SteeringKeyAssistant {
     // ==================== 360 全景影像方控 ====================
 
     /**
-     * 360影像：按视角点击 com.byd.avc 的对应按钮。
-     *
-     * @return true 表示已点击视角按钮并接管按键
+     * 360 影像方控：凯酷原厂 360 应用的包名/控件待实车确认，
+     * 确认前不接管按键（原上游按比亚迪 360 控件 ID 点击的逻辑已移除）。
      */
     private boolean performAvcCommand(int command) {
-        String[] candidates;
-        switch (command) {
-            case ACTION_TEMP_UP:
-                // 前视：默认标准 2D，部分车型仅提供广角 2D
-                candidates = new String[]{"hc_front_2d_button", "hc_front_wide_2d_button"};
-                break;
-            case ACTION_TEMP_DOWN:
-                // 后视
-                candidates = new String[]{"hc_back_2d_button", "hc_back_wide_2d_button"};
-                break;
-            case ACTION_MEDIA_PREVIOUS:
-                candidates = new String[]{"hc_left_2d_button"};
-                break;
-            case ACTION_MEDIA_NEXT:
-                candidates = new String[]{"hc_right_2d_button"};
-                break;
-            default:
-                return false;
-        }
-
-        for (String id : candidates) {
-            // 优先匹配 com.byd.avc 的完整 ID；部分车型包名不同，再按 ID 后缀兜底
-            if (service.clickButtonWithId(AVC_VIEW_ID_PREFIX + id)
-                    || service.clickButtonWithId(id)) {
-                Log.i(TAG, "360影像方控: " + id);
-                return true;
-            }
-        }
-        // 便于实车排查：记录当前窗口包名与按键映射
-        Log.d(TAG, "360影像方控未命中: " + String.join("/", candidates)
-                + ", 前台=" + foregroundPackage
-                + ", 活动窗口=" + service.getActiveWindowPackage());
         return false;
     }
 }

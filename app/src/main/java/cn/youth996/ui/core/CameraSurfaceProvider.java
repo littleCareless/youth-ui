@@ -11,12 +11,12 @@ import android.util.Log;
 import android.view.Surface;
 
 /**
- * 向 accore（shell 进程）提供摄像头渲染用的 Surface
+ * 向凯酷摄像头通道（待确认）提供渲染用的 Surface
  *
- * 桌面进程不能直接打开比亚迪的 AVMCamera（bmmcameraserver 的 SELinux
- * 策略只放行 system_app/platform_app），必须由 accore 取流。Surface 是
+ * 桌面进程不能直接打开原厂摄像头（SELinux
+ * 策略只放行 system_app/platform_app），必须由特权通道取流。Surface 是
  * Binder 对象，无法通过普通 Socket 传递，这里用 ContentProvider 让
- * accore 主动调用取回 Surface。
+ * 特权通道主动调用取回 Surface。
  *
  * 只允许 shell（uid 2000）与桌面自身访问，避免第三方应用拿到画面。
  */

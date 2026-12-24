@@ -54,7 +54,7 @@ import java.util.Locale;
 
 import cn.youth996.ui.R;
 import cn.youth996.ui.adb.AdbEnhancedClient;
-import cn.youth996.ui.carcontrol.AcCoreBridge;
+import cn.youth996.ui.carcontrol.VehicleBridge;
 import cn.youth996.ui.carcontrol.CarControlHelper;
 import cn.youth996.ui.carcontrol.CarSdkHelper;
 import cn.youth996.ui.carcontrol.DrivingRecorderState;
@@ -107,7 +107,7 @@ public class GlobalBarService extends Service {
     private static final long WATCHDOG_INTERVAL = 2000L;
 
     private static final int MIN_TEMP = 17;
-    private static final int MAX_TEMP = 33;
+    private static final int MAX_TEMP = 27; // 凯酷设定温度 17-27℃（另有 LO/HI）
 
     /** 全局沉浸策略：旧版本用它隐藏原车系统栏，现已改为覆盖式，启动时自动恢复 */
     private static final String SETTING_POLICY_CONTROL = "policy_control";
@@ -150,7 +150,6 @@ public class GlobalBarService extends Service {
 
     private int drivingRecorderState = DrivingRecorderState.UNKNOWN;
     /** 是否已尝试过直读 SDK（避免轮询里反复调用 SDK 刷日志） */
-    private boolean dvrDirectReadTried;
     private final DrivingRecorderState.Listener drivingRecorderListener = state -> {
         drivingRecorderState = state;
         updateDrivingRecorderIcon();
@@ -220,8 +219,11 @@ public class GlobalBarService extends Service {
             if (!statusBarAdded) {
                 return;
             }
-            refreshVehicleState();
-            handler.postDelayed(this, VEHICLE_REFRESH_INTERVAL);
+            if (VehicleBridge.get().isConnected()) {
+                refreshVehicleState();
+            }
+            handler.postDelayed(this, VehicleBridge.get().isConnected()
+                    ? VEHICLE_REFRESH_INTERVAL : 30000L);
         }
     };
 
@@ -231,8 +233,11 @@ public class GlobalBarService extends Service {
             if (!navBarAdded) {
                 return;
             }
-            refreshAcState();
-            handler.postDelayed(this, AC_REFRESH_INTERVAL);
+            if (VehicleBridge.get().isConnected()) {
+                refreshAcState();
+            }
+            handler.postDelayed(this, VehicleBridge.get().isConnected()
+                    ? AC_REFRESH_INTERVAL : 30000L);
         }
     };
 
@@ -641,14 +646,14 @@ public class GlobalBarService extends Service {
             }
             notification = new Notification.Builder(this, CHANNEL_ID)
                     .setSmallIcon(R.mipmap.ic_launcher)
-                    .setContentTitle("轻语桌面")
+                    .setContentTitle("凯酷桌面")
                     .setContentText("全局状态栏/任务栏运行中")
                     .setOngoing(true)
                     .build();
         } else {
             notification = new Notification.Builder(this)
                     .setSmallIcon(R.mipmap.ic_launcher)
-                    .setContentTitle("轻语桌面")
+                    .setContentTitle("凯酷桌面")
                     .setContentText("全局状态栏/任务栏运行中")
                     .setOngoing(true)
                     .build();
@@ -1082,8 +1087,8 @@ public class GlobalBarService extends Service {
         setTintedIcon(root.findViewById(R.id.img_show_apps),
                 "webui/img/navbar/sys_nav_bar_apps.png");
         // 原车设置图标：使用原车导航栏图标资源，保持和桌面任务栏一致
-        if (root.findViewById(R.id.img_byd_settings) != null) {
-            setTintedIcon(root.findViewById(R.id.img_byd_settings),
+        if (root.findViewById(R.id.img_car_settings) != null) {
+            setTintedIcon(root.findViewById(R.id.img_car_settings),
                     "webui/img/navbar/sys_nav_bar_car.png");
         }
         updateAirDirectionIcon();
@@ -1118,7 +1123,7 @@ public class GlobalBarService extends Service {
             }
         });
         bindButton(root.findViewById(R.id.btn_wind_plus), () -> {
-            if (windLevel < 7) {
+            if (windLevel < 8) { // 凯酷风量 UI 上限 8
                 sendAcCommand("wind", windLevel + 1);
             }
         });
@@ -1147,7 +1152,7 @@ public class GlobalBarService extends Service {
         bindButton(root.findViewById(R.id.btn_floating_map), this::toggleFloatingMap);
         bindButton(root.findViewById(R.id.btn_cast_toggle), this::toggleCast);
         bindButton(root.findViewById(R.id.btn_music_toggle), this::toggleMusic);
-        bindButton(root.findViewById(R.id.btn_byd_settings), this::openCarSettings);
+        bindButton(root.findViewById(R.id.btn_car_settings), this::openCarSettings);
         bindButton(root.findViewById(R.id.btn_show_apps), this::openAppDrawer);
         refreshFloatingMapButtonIcon(root);
         refreshCastButtonIcon(root);
@@ -1218,12 +1223,10 @@ public class GlobalBarService extends Service {
         }
     }
 
-    /** 打开原车设置 */
+    /** 打开原车设置：凯酷原厂设置包名待确认，先走系统设置入口 */
     private void openCarSettings() {
         try {
-            Intent intent = new Intent();
-            intent.setComponent(new android.content.ComponentName(
-                    "com.byd.carsettings", "com.byd.carsettings.MainActivity"));
+            Intent intent = new Intent(android.provider.Settings.ACTION_SETTINGS);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
         } catch (Exception e) {
@@ -1345,7 +1348,7 @@ public class GlobalBarService extends Service {
 
     /** 读取空调状态（轮询） */
     private void refreshAcState() {
-        AcCoreBridge.get().requestState(this, (success, message, state) -> {
+        VehicleBridge.get().requestState(this, (success, message, state) -> {
             if (!success || state == null) {
                 return;
             }
@@ -1368,7 +1371,7 @@ public class GlobalBarService extends Service {
             isAcOn = value != 0;
             updateAcTempDisplay(navBarView);
         }
-        AcCoreBridge.get().setValue(this, key, value, (success, message, state) -> {
+        VehicleBridge.get().setValue(this, key, value, (success, message, state) -> {
             if (!success) {
                 toast("空调控制失败：" + message);
                 return;
@@ -1387,7 +1390,7 @@ public class GlobalBarService extends Service {
     }
 
     /** 把车机返回的空调状态同步到全局任务栏 */
-    private void applyAcState(AcCoreBridge.AcState state) {
+    private void applyAcState(VehicleBridge.AcState state) {
         if (state == null) {
             updateAcTempDisplay(navBarView);
             return;
@@ -1477,7 +1480,7 @@ public class GlobalBarService extends Service {
         } else {
             state = heat ? SEAT_HEAT_PASSENGER_STATE : SEAT_VENT_PASSENGER_STATE;
         }
-        AcCoreBridge.get().setFeature(this, state + "_SET", rawValue, (success, message) -> {
+        VehicleBridge.get().setFeature(this, state + "_SET", rawValue, (success, message) -> {
         });
         if (driver) {
             if (heat) {
@@ -1497,7 +1500,7 @@ public class GlobalBarService extends Service {
 
     /** 轮询时读取主 / 副驾座椅通风加热档位 */
     private void refreshSeatState() {
-        AcCoreBridge.get().getFeatures(this, new String[]{
+        VehicleBridge.get().getFeatures(this, new String[]{
                 SEAT_VENT_DRIVER_STATE, SEAT_HEAT_DRIVER_STATE,
                 SEAT_VENT_PASSENGER_STATE, SEAT_HEAT_PASSENGER_STATE}, (success, values) -> {
             if (!success || values == null) {
@@ -1697,9 +1700,9 @@ public class GlobalBarService extends Service {
         view.setTag(null);
     }
 
-    /** 读取档位 / 电量续航 / 行车记录仪状态 */
+    /** 读取档位 / 油量续航 / 行车记录仪状态 */
     private void refreshVehicleState() {
-        AcCoreBridge.get().requestVehicleState(this, (success, state) -> {
+        VehicleBridge.get().requestVehicleState(this, (success, state) -> {
             if (!success || state == null) {
                 return;
             }
@@ -1711,7 +1714,7 @@ public class GlobalBarService extends Service {
         });
     }
 
-    private void applyVehicleState(AcCoreBridge.VehicleState state) {
+    private void applyVehicleState(VehicleBridge.VehicleState state) {
         int displayGear = mapCarGearToDisplay(state.gear);
         if (displayGear >= 0 && displayGear != currentGear) {
             currentGear = displayGear;
@@ -1719,25 +1722,12 @@ public class GlobalBarService extends Service {
         }
 
         if (batteryView != null) {
-            if (state.elecPercent >= 0) {
-                batteryView.setBatteryLevel(state.elecPercent);
-            } else if (state.fuelPercent >= 0) {
+            if (state.fuelPercent >= 0) {
                 batteryView.setBatteryLevel(state.fuelPercent);
             }
-            if (state.elecRange >= 0) {
-                batteryView.setRange(state.elecRange);
-            } else if (state.fuelRange >= 0) {
+            if (state.fuelRange >= 0) {
                 batteryView.setRange(state.fuelRange);
             }
-        }
-
-        // 优先用车机推送值；拿不到时只直读一次 SDK，避免频繁调用刷日志
-        // 行车记录仪状态：优先用车机推送值；拿不到时只直读一次 SDK，避免刷日志
-        if (state.dvr >= 0) {
-            DrivingRecorderState.update(state.dvr);
-        } else if (!dvrDirectReadTried) {
-            dvrDirectReadTried = true;
-            DrivingRecorderState.update(CarSdkHelper.readDrivingRecorderState(this));
         }
     }
 
@@ -1770,22 +1760,9 @@ public class GlobalBarService extends Service {
         imgDrivingRecorder.setAlpha(known ? 1f : 0.25f);
     }
 
-    /** BYD 档位值 -> 桌面档位下标（0=P, 1=R, 2=N, 3=D） */
+    /** VehicleBridge 已返回桌面档位下标（0=P, 1=R, 2=N, 3=D），这里只做范围校验 */
     private int mapCarGearToDisplay(int gear) {
-        switch (gear) {
-            case 1:
-                return 0;
-            case 2:
-                return 1;
-            case 3:
-                return 2;
-            case 4:
-            case 5:
-            case 6:
-                return 3;
-            default:
-                return -1;
-        }
+        return gear >= 0 && gear <= 3 ? gear : -1;
     }
 
     /** 当前档位绿色高亮，其余灰色（与桌面一致） */
@@ -1852,15 +1829,9 @@ public class GlobalBarService extends Service {
         view.setColorFilter(new ColorMatrixColorFilter(matrix));
     }
 
-    /** 唤醒比亚迪语音助手（小迪） */
+    /** 凯酷原厂语音助手入口待实车确认，确认前只提示不发未知广播 */
     private void wakeVoiceAssistant() {
-        Intent intent = new Intent("com.intent.action.StartVoice_From_Launcher");
-        intent.setPackage("com.byd.autovoice");
-        try {
-            sendBroadcast(intent);
-        } catch (Exception e) {
-            Log.w(TAG, "唤醒语音助手失败", e);
-        }
+        toast("凯酷语音助手入口尚未确认");
     }
 
     private boolean isNightMode() {

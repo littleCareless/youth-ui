@@ -97,7 +97,7 @@ public class PermissionManager {
     }
 
     /**
-     * 检查悬浮窗权限并请求（参考BYD Launcher启动流程）
+     * 检查悬浮窗权限并请求（参考原厂桌面启动流程）
      * 在启动时调用此方法检查权限
      */
     public void checkOverlayPermissionAtStartup(Activity activity, int requestCode) {

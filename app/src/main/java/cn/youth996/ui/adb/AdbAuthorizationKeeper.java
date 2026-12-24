@@ -617,15 +617,8 @@ public final class AdbAuthorizationKeeper {
         Context app = context.getApplicationContext();
         Worker.handler.post(() -> {
             if (accPower != null) return;
+            // 凯酷只监听屏幕唤醒，不主动释放无障碍（原上游的比亚迪 360 特殊处理已移除）。
             boolean manageAcc = false;
-            if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
-                try {
-                    app.getPackageManager().getPackageInfo("com.byd.avc", 0);
-                    manageAcc = true;
-                } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
-                    // 其他车机只监听屏幕唤醒，不主动释放无障碍。
-                }
-            }
             try {
                 accPower = new AccPowerMonitor(app, Worker.handler, manageAcc);
                 accPower.start();

@@ -93,6 +93,10 @@ public final class VehicleController {
         this.protocol = protocol;
     }
 
+    public DiagnosticSession openDiagnostics(Context context) {
+        return new DiagnosticSession(context.getApplicationContext(), protocol);
+    }
+
     public VehicleProfile profile() {
         return protocol.profile();
     }

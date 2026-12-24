@@ -16,8 +16,8 @@ android {
         applicationId "cn.youth996.ui"
         minSdk 25
         targetSdk 34
-        versionCode 110
-        versionName "1.1.0-k5"
+        versionCode 120
+        versionName "1.2.0-k5"
         // 桌面为中文界面，只保留中英文资源，避免各库的几十种语言撑大 resources.arsc
         resConfigs "zh-rCN", "en"
     }

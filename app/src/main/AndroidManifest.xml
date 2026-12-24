@@ -42,6 +42,11 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 
+    <uses-permission android:name="android.car.permission.CAR_POWERTRAIN"/>
+    <uses-permission android:name="android.car.permission.CAR_POWER"/>
+    <uses-permission android:name="android.car.permission.CAR_SPEED"/>
+    <uses-permission android:name="android.car.permission.CAR_ENERGY"/>
+
     <application
         android:name=".YouthApp"
         android:allowBackup="true"
@@ -50,6 +55,10 @@
         android:roundIcon="@drawable/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.YouthUI">
+
+        <uses-library android:name="android.car" android:required="false" />
+        <activity android:name=".settings.VehicleDiagnosticsActivity"
+            android:exported="false" android:screenOrientation="landscape" />
 
         <activity
             android:name="cn.youth996.ui.core.MainActivity"

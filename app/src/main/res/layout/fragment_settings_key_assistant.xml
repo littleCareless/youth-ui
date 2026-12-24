@@ -21,6 +21,13 @@
             android:paddingStart="36dp"
             android:paddingEnd="36dp">
 
+            <Button
+                android:id="@+id/open_vehicle_diagnostics"
+                android:layout_width="match_parent"
+                android:layout_height="60dp"
+                android:text="车辆诊断中心　·　车况 / 空调 / 音频 / 按键"
+                android:textSize="18sp" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

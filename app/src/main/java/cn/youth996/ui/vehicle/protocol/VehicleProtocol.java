@@ -24,6 +24,10 @@ import cn.youth996.ui.vehicle.api.VehicleProfile;
  */
 public interface VehicleProtocol {
 
+    default void appendDiagnostics(Map<String, String> out) {
+        out.put("空调服务", "不支持");
+    }
+
     interface ReadCallback {
         /** values 只包含成功读到的信号；success=false 表示通道不可用 */
         void onResult(boolean success, Map<SignalId, Integer> values);

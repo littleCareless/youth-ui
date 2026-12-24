@@ -278,6 +278,39 @@ public final class Dl3cHvacProtocol implements VehicleProtocol, ServiceConnectio
         callback.onResult(true, values);
     }
 
+    @Override
+    public void appendDiagnostics(Map<String, String> out) {
+        out.put("空调服务", isConnected() ? "已连接" : "未连接");
+        if (!isConnected()) return;
+        for (int id : new int[]{RX_IGNITION, RX_ENGINE, RX_STARTSTOP1, RX_STARTSTOP2}) {
+            Integer raw = rawInt(id, 0);
+            String name = id == RX_IGNITION ? "点火" : id == RX_ENGINE ? "发动机" :
+                    id == RX_STARTSTOP1 ? "启停 1" : "启停 2";
+            out.put("CarEx · " + name, raw == null ? "无数据" :
+                    Dl3cReadings.format(id, raw, null) + "   原值 " + raw);
+        }
+        diagnostic(out, "主驾温度", SignalId.HVAC_TEMP_SET, RX_TEMP, 1, " ℃");
+        diagnostic(out, "副驾温度", SignalId.HVAC_TEMP_SET_PASSENGER, RX_TEMP, 4, " ℃");
+        diagnostic(out, "车外温度", SignalId.HVAC_TEMP_OUTSIDE, RX_TEMP_OUTSIDE, 0, " ℃");
+        diagnostic(out, "风量", SignalId.HVAC_FAN_LEVEL, RX_BLOWER, 117, " 档");
+        diagnostic(out, "A/C", SignalId.HVAC_COMPRESSOR, RX_AC, 117, null);
+        diagnostic(out, "内循环", SignalId.HVAC_CYCLE_INNER, RX_CYCLE, 117, null);
+        diagnostic(out, "自动空调", SignalId.HVAC_AUTO, RX_AUTO, 117, null);
+        diagnostic(out, "双区同步", SignalId.HVAC_SYNC, RX_SYNC, 0, null);
+        diagnostic(out, "主驾加热", SignalId.SEAT_HEAT_DRIVER, RX_SEAT, 1, " 档");
+        diagnostic(out, "主驾通风", SignalId.SEAT_VENT_DRIVER, RX_SEAT, 1, " 档");
+        diagnostic(out, "副驾加热", SignalId.SEAT_HEAT_PASSENGER, RX_SEAT, 4, " 档");
+        diagnostic(out, "副驾通风", SignalId.SEAT_VENT_PASSENGER, RX_SEAT, 4, " 档");
+    }
+
+    private void diagnostic(Map<String, String> out, String name, SignalId signal,
+                            int id, int area, String unit) {
+        Object raw = cache.get(key(id, area));
+        Integer value = decode(signal);
+        String text = value == null ? "未知" : unit != null ? value + unit : value == 1 ? "开" : "关";
+        out.put(name, raw instanceof Number || raw instanceof Boolean ? text + "   原值 " + raw : "无数据");
+    }
+
     private Integer decode(SignalId signal) {
         switch (signal) {
             case HVAC_POWER: {

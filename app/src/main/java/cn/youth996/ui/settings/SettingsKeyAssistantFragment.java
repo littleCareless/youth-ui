@@ -72,6 +72,8 @@ public class SettingsKeyAssistantFragment extends Fragment {
         if (getContext() == null) {
             return;
         }
+        view.findViewById(R.id.open_vehicle_diagnostics).setOnClickListener(v ->
+                startActivity(new android.content.Intent(requireContext(), VehicleDiagnosticsActivity.class)));
         prefs = requireContext().getSharedPreferences(SteeringKeyAssistant.PREFS_NAME,
                 Context.MODE_PRIVATE);
         switchAcMode = view.findViewById(R.id.switch_ac_key_mode);

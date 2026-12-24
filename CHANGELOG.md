@@ -11,6 +11,8 @@
 
 ### 新增 / 调整
 
+- 声道适配（hm-protocol-docs fd3e654，未实车验证）：14 组音量映射入协议层，自动化媒体音量改写 Car 音量组0（不再用 STREAM_MUSIC 冒充），TTS 用 usage16 进语音组6 并请求瞬时焦点；旋钮/HmxSystemUI 仍为音量主控，方控音量键只旁听
+
 - 方控 GLOBAL_BUTTON 旁听版（阶段0+1）：协议层声明 15 键白名单只旁听不截断，设置页逐键计数/最近日志供实车投递验证；比亚迪键名表按档案隔离隐藏，动作映射待验证后开放
 
 - 三层分离架构（面向现代/起亚多车型）：协议层（通道+车型档案/映射）/ 车控层 `VehicleController`（领域状态与控制语义）/ UI 层（只认领域信号 `SignalId` 与车型档案 `VehicleProfile`），详见 docs/ARCHITECTURE.md

@@ -522,6 +522,7 @@ public final class AutomationEngine {
             mp.setAudioAttributes(new AudioAttributes.Builder()
                     .setLegacyStreamType(speech.channel)
                     .build());
+            cn.youth996.ui.vehicle.control.VehicleAudio.requestVoiceFocus(context);
             mp.setDataSource(speech.file.getAbsolutePath());
             mp.setOnCompletionListener(p -> {
                 p.release();
@@ -529,6 +530,7 @@ public final class AutomationEngine {
                     player = null;
                 }
                 speech.file.delete();
+                cn.youth996.ui.vehicle.control.VehicleAudio.abandonVoiceFocus(context);
             });
             mp.setOnErrorListener((p, what, extra) -> {
                 p.release();
@@ -585,6 +587,8 @@ public final class AutomationEngine {
         TextToSpeech.OnInitListener listener = status -> {
             if (status == TextToSpeech.SUCCESS && tts != null) {
                 tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
+                // T3113C 语音组6: usage16（hm fd3e654），不借用百度/CarLife 标签
+                tts.setAudioAttributes(cn.youth996.ui.vehicle.api.AudioChannel.VOICE.attributes());
                 tts.setSpeechRate(TtsSettings.toFloat(appliedRate));
                 tts.setPitch(TtsSettings.toFloat(appliedPitch));
                 tts.setOnUtteranceProgressListener(progressListener);
@@ -673,9 +677,8 @@ public final class AutomationEngine {
             return;
         }
         try {
-            int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-            int target = Math.round(max * Math.max(0, Math.min(100, percent)) / 100f);
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
+            // T3113C: 媒体音量是 Car 音量组0，STREAM_MUSIC 不等同组0（hm fd3e654）
+            cn.youth996.ui.vehicle.control.VehicleAudio.setMediaVolumePercent(context, percent);
         } catch (Exception ignored) {
         }
     }
